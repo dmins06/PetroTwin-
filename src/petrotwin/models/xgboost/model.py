@@ -379,10 +379,10 @@ class XGBoostModel:
             "global_median",
         )
 
-    def predict(
+    def prepare_prediction_matrix(
         self,
         data: pd.DataFrame,
-    ) -> pd.DataFrame:
+    ) -> tuple[pd.DataFrame, np.ndarray]:
 
         if not self.is_fitted_:
             raise RuntimeError(
@@ -468,6 +468,17 @@ class XGBoostModel:
         )
 
         X = self._build_matrix(current_features)
+
+        return current_features, X
+
+    def predict(
+        self,
+        data: pd.DataFrame,
+    ) -> pd.DataFrame:
+
+        current_features, X = (
+            self.prepare_prediction_matrix(data)
+        )
 
         raw_predictions = self.model_.predict(X)
 

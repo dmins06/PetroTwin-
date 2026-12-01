@@ -39,3 +39,7 @@ reports/figures/generated/**
 *.log
 # M4 temporary tuning outputs
 reports/t31/smoke/
+
+# T33 generated detailed SHAP reports
+reports/t33/feature_explanations.csv
+reports/t33/local_top_k.csv
