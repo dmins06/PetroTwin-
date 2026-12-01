@@ -1,0 +1,229 @@
+
+schema_version: petrotwin-model-package-v1
+
+package:
+  name: petrotwin-m4
+  version: "1.0.0"
+  package_id: petrotwin-m4-v1
+  status: development_candidate
+
+  artifact_dir: artifacts/models
+  report_dir: reports/t35
+
+  serialization: joblib
+  compression: 3
+
+  overwrite_existing: false
+  trusted_artifacts_only: true
+  verify_artifact_hashes: true
+  require_dependency_compatibility: true
+
+dataset:
+  run_id: "28b22922e761cb08a8d8"
+  processed_dir: data/processed
+
+  expected_development_rows: 1148
+  training_cutoff_exclusive: "2026-01-01"
+
+  training_scope: full_development
+  final_test_locked: true
+  independent_test_evaluated: false
+
+  availability_policy: historical_prior_day_proxy
+  point_in_time_verified: false
+
+inputs:
+  validation_config: configs/validation.yaml
+
+  model_selection: reports/t32/selection_decision.json
+
+  xgboost_config: reports/t31/xgboost_best.yaml
+  sarimax_config: reports/t31/sarimax_best.yaml
+
+  bog_config: configs/bog.yaml
+  explainability_config: configs/explainability.yaml
+  scenario_config: configs/scenarios.yaml
+
+  tuning_metadata: reports/t31/metadata.json
+  selection_metadata: reports/t32/metadata.json
+  bog_metadata: reports/t32b/metadata.json
+  shap_metadata: reports/t33/metadata.json
+  scenario_metadata: reports/t34/metadata.json
+
+models:
+  primary:
+    name: xgboost_tuned
+    family: xgboost
+    version: xgboost-t31-tuned-v1
+    artifact: xgboost.joblib
+
+  backup:
+    name: sarimax_tuned
+    family: sarimax
+    version: sarimax-t31-tuned-v1
+    artifact: sarimax.joblib
+
+  fallback:
+    name: naive_persistence
+    strategy: last_observed_price
+
+  bog_probability:
+    enabled: true
+    method: logistic_regression
+    artifact: bog_probability.joblib
+    calibration_verified: false
+
+  bog_scenario:
+    enabled: true
+    strategy: historical_positive_median
+    artifact: bog_scenario.joblib
+    pre_bog_formula_verified: false
+
+training:
+  random_seed: 42
+
+  reuse_selected_hyperparameters: true
+  allow_hyperparameter_tuning: false
+  allow_model_reselection: false
+
+  fit_on_development_only: true
+  preserve_missing_market_values: true
+
+  allow_final_test_access: false
+
+forecast:
+  horizon: 1
+  timezone: Asia/Ho_Chi_Minh
+
+  target_column: price_value
+  product_column: product_id
+  time_column: effective_at_local
+
+  forecast_origin_policy: effective_at_minus_1_second
+
+  market_columns:
+    - brent_usd_per_barrel
+    - usd_vnd_rate
+
+  market_date_columns:
+    - brent_observation_date
+    - fx_observation_date
+
+  fx_max_age_days: 7
+
+  require_positive_predictions: true
+  preserve_actual_history: true
+
+  automatic_history_update: false
+  update_with_predictions: false
+
+explainability:
+  enabled: true
+  method: tree_shap
+  model: xgboost_tuned
+
+  initialize_after_loading: true
+  serialize_explainer: false
+
+  causal_interpretation: false
+
+scenarios:
+  enabled: true
+
+  initialize_after_loading: true
+  serialize_scenario_engine: false
+
+  allow_refit: false
+  update_with_scenario_predictions: false
+
+  causal_interpretation: false
+
+verification:
+  verify_roundtrip: true
+
+  absolute_prediction_tolerance: 0.01
+  relative_prediction_tolerance: 0.0
+
+  require_matching_prediction_keys: true
+  require_matching_model_versions: true
+  require_matching_fallback_status: true
+
+  verify_history_preservation: true
+  verify_input_immutability: true
+
+  use_synthetic_post_training_event_for_roundtrip: true
+  independent_test_evaluated: false
+
+manifest:
+  filename: manifest.json
+
+  include_artifact_hashes: true
+  include_config_hashes: true
+  include_dataset_provenance: true
+  include_training_cutoff: true
+  include_model_versions: true
+  include_dependency_versions: true
+  include_creation_timestamp: true
+  include_git_revision: true
+  include_limitations: true
+
+feature_schema:
+  filename: feature_schema.json
+
+  include_input_columns: true
+  include_transformed_feature_names: true
+  include_target_definition: true
+  include_market_availability_policy: true
+
+dependencies:
+  filename: requirements.json
+
+  packages:
+    - numpy
+    - pandas
+    - scikit-learn
+    - statsmodels
+    - xgboost
+    - shap
+    - joblib
+    - PyYAML
+
+model_card:
+  filename: model_card.md
+  source: docs/MODEL_CARD.md
+
+  include_validation_metrics: true
+  include_intended_use: true
+  include_out_of_scope_use: true
+  include_known_limitations: true
+
+reporting:
+  save_package_summary: true
+  save_roundtrip_verification: true
+  save_metadata: true
+
+safety:
+  production_ready: false
+  team_review_completed: false
+
+  point_in_time_verified: false
+  independent_test_evaluated: false
+
+  causal_interpretation: false
+  bog_calibration_verified: false
+  pre_bog_formula_verified: false
+
+limitations:
+  - Model package is a development-stage candidate.
+  - Model selection remains pending team review.
+  - Independent final test remains locked.
+  - Historical point-in-time availability is not verified.
+  - Historical forecast origins use an effective-time proxy.
+  - Validation metrics are inherited from previous benchmarks.
+  - BOG probability calibration is not independently verified.
+  - BOG spending scenarios use illustrative assumptions.
+  - SHAP and what-if results do not establish causal effects.
+  - Serialized artifacts require compatible runtime dependencies.
+  - Joblib artifacts must only be loaded from trusted sources.
+  - Continuous forecasting integration requires further review.
+  - Production readiness has not been established.

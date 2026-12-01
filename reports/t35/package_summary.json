@@ -1,0 +1,103 @@
+{
+  "final_test_locked": true,
+  "independent_test_evaluated": false,
+  "model_roles": {
+    "backup": {
+      "artifact": "sarimax.joblib",
+      "fit_failure_products": [
+        "diesel_0005s_iv",
+        "fuel_oil_35s",
+        "gasoline_e10_ron95_iii",
+        "gasoline_ron95_iv"
+      ],
+      "fitted_products": [
+        "diesel_0001s_v",
+        "diesel_005s_ii",
+        "gasoline_e5_ron92_ii",
+        "gasoline_ron95_iii",
+        "kerosene_ko"
+      ],
+      "history_products": [
+        "diesel_0001s_v",
+        "diesel_0005s_iv",
+        "diesel_005s_ii",
+        "fuel_oil_35s",
+        "gasoline_e10_ron95_iii",
+        "gasoline_e5_ron92_ii",
+        "gasoline_ron95_iii",
+        "gasoline_ron95_iv",
+        "kerosene_ko"
+      ],
+      "is_fitted": true,
+      "model_family": "sarimax",
+      "model_name": "sarimax_tuned",
+      "model_version": "sarimax-t31-tuned-v1"
+    },
+    "bog_probability": {
+      "artifact": "bog_probability.joblib",
+      "calibration_verified": false,
+      "class_counts": {
+        "NO_SPEND": 349,
+        "SPEND": 111
+      },
+      "fallback_reason": null,
+      "feature_count": 17,
+      "is_fitted": true,
+      "labeled_n": 460,
+      "model_name": "bog_logistic_regression",
+      "model_version": "bog-logistic-regression-v1",
+      "training_end": "2025-12-31T15:00:00+07:00",
+      "training_n": 1148,
+      "unlabeled_n": 688,
+      "used_fallback": false
+    },
+    "bog_scenario": {
+      "artifact": "bog_scenario.joblib",
+      "causal_interpretation": false,
+      "is_fitted": true,
+      "model_name": "bog_scenario_median",
+      "model_version": "bog-scenario-median-v1",
+      "pre_bog_formula_verified": false,
+      "strategy": "historical_positive_median",
+      "supported_product_unit_pairs": 4,
+      "training_end": "2025-12-31T15:00:00+07:00"
+    },
+    "fallback": {
+      "model_name": "naive_persistence",
+      "separate_artifact": false,
+      "strategy": "last_observed_price"
+    },
+    "primary": {
+      "artifact": "xgboost.joblib",
+      "feature_count": 43,
+      "is_fitted": true,
+      "known_products": [
+        "diesel_0001s_v",
+        "diesel_0005s_iv",
+        "diesel_005s_ii",
+        "fuel_oil_35s",
+        "gasoline_e10_ron95_iii",
+        "gasoline_e5_ron92_ii",
+        "gasoline_ron95_iii",
+        "gasoline_ron95_iv",
+        "kerosene_ko"
+      ],
+      "model_family": "xgboost",
+      "model_name": "xgboost_tuned",
+      "model_version": "xgboost-t31-tuned-v1"
+    }
+  },
+  "package_directory": "artifacts/models/petrotwin-m4-v1",
+  "package_file_count": 8,
+  "package_id": "petrotwin-m4-v1",
+  "package_size_bytes": 883813,
+  "package_version": "1.0.0",
+  "point_in_time_verified": false,
+  "production_ready": false,
+  "roundtrip_verified": true,
+  "schema_version": "petrotwin-t35-summary-v1",
+  "serialized_model_count": 4,
+  "status": "PASS",
+  "team_review_completed": false,
+  "training_rows": 1148
+}

@@ -1,0 +1,82 @@
+{
+  "bog_probability": {
+    "absolute_tolerance": 1e-10,
+    "max_absolute_errors": {
+      "p_no_spend": 0.0,
+      "p_spend": 0.0
+    },
+    "relative_tolerance": 0.0,
+    "rows": 4,
+    "status": "PASS"
+  },
+  "bog_scenario": {
+    "absolute_tolerance": 0.01,
+    "max_absolute_errors": {
+      "assumed_bog_amount": 0.0,
+      "no_bog_price": 0.0,
+      "reference_price": 0.0,
+      "scenario_delta": 0.0,
+      "with_bog_price": 0.0
+    },
+    "relative_tolerance": 0.0,
+    "rows": 4,
+    "status": "PASS"
+  },
+  "calibration_verified": false,
+  "event_rows": 4,
+  "event_time": "2025-12-31T18:00:00+07:00",
+  "final_test_locked": true,
+  "forbidden_input_rejection": true,
+  "history_preservation": true,
+  "independent_test_evaluated": false,
+  "input_immutability": true,
+  "market_scenarios": {
+    "backup": {
+      "causal_interpretation": false,
+      "rows": 36,
+      "scenario_count": 9,
+      "status": "PASS"
+    },
+    "primary": {
+      "causal_interpretation": false,
+      "rows": 36,
+      "scenario_count": 9,
+      "status": "PASS"
+    }
+  },
+  "point_in_time_verified": false,
+  "pre_bog_formula_verified": false,
+  "price_models": {
+    "backup": {
+      "absolute_tolerance": 0.01,
+      "max_absolute_errors": {
+        "y_pred": 0.0
+      },
+      "relative_tolerance": 0.0,
+      "rows": 4,
+      "status": "PASS"
+    },
+    "primary": {
+      "absolute_tolerance": 0.01,
+      "max_absolute_errors": {
+        "y_pred": 0.0
+      },
+      "relative_tolerance": 0.0,
+      "rows": 4,
+      "status": "PASS"
+    }
+  },
+  "production_ready": false,
+  "roundtrip_verified": true,
+  "shap": {
+    "additivity_tolerance": 0.1,
+    "causal_interpretation": false,
+    "feature_rows": 172,
+    "local_rows": 4,
+    "max_additivity_error": 0.005472242832183838,
+    "status": "PASS"
+  },
+  "status": "PASS",
+  "training_end": "2025-12-31T15:00:00+07:00",
+  "verification_type": "synthetic_post_training_event"
+}
