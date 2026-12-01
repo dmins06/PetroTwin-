@@ -1,0 +1,139 @@
+schema_version: petrotwin-bog-v1
+
+random_seed: 42
+
+dataset_run_id: "28b22922e761cb08a8d8"
+processed_dir: data/processed
+output_dir: reports/t32b
+
+annotation_path: data/manual/stabilization_fund_annotations.csv
+
+model_name: bog_logistic_regression
+model_version: bog-logistic-regression-v1
+
+target:
+  column: stabilization_fund_subsidy
+  prediction_task: binary_spend_probability
+  positive_class: 1
+  negative_class: 0
+
+  class_schema:
+    0: NO_ACTION
+    1: SPEND
+    2: CONTRIBUTE
+
+  observed_label_semantics:
+    0: NO_SPEND
+    1: SPEND
+
+  preserve_missing_labels: true
+  contribute_supported: false
+  no_action_probability_identifiable: false
+
+model:
+  C: 1.0
+  solver: lbfgs
+  max_iter: 1000
+  class_weight: null
+  random_state: 42
+
+  min_labeled_samples: 30
+  min_samples_per_class: 5
+
+baseline:
+  model_name: historical_frequency
+  model_version: bog-frequency-v1
+  smoothing_alpha: 1.0
+
+features:
+  lags: [1, 2, 3, 5]
+  rolling_windows: [3, 5, 7]
+
+  numeric_columns:
+    - brent_usd_per_barrel
+    - usd_vnd_rate
+    - price_value_lag_1
+    - price_value_lag_2
+    - price_value_lag_3
+    - price_value_rolling_mean_3
+    - price_value_rolling_std_3
+    - price_change_value_lag_1
+    - brent_usd_per_barrel_lag_1
+    - usd_vnd_rate_lag_1
+    - bog_amount_lag_1
+    - bog_class_lag_1
+    - bog_no_action_count_3
+    - bog_spend_count_3
+    - bog_known_count_3
+    - bog_last_known_amount
+
+  categorical_columns:
+    - product_id
+
+  missing_value_strategy: train_median
+  scaling_strategy: standard_scaler
+  product_encoding: one_hot
+
+  fx_max_age_days: 7
+
+evaluation:
+  validation_config: configs/validation.yaml
+
+  modes:
+    - expanding
+    - rolling
+
+  primary_metric: brier_score
+
+  secondary_metrics:
+    - log_loss
+    - accuracy
+    - precision_macro
+    - recall_macro
+    - f1_macro
+    - binary_f1_positive
+
+  classification_threshold: 0.5
+
+  expected_validation_rows: 516
+  expected_valid_labels: 275
+
+  supplementary_historical_check:
+    enabled: true
+    validation_years: [2021, 2022, 2023]
+
+  final_test_locked: true
+  independent_test_evaluated: false
+  point_in_time_verified: false
+
+  forecast_origin_policy: effective_at_minus_1_second
+  availability_policy: historical_prior_day_proxy
+
+scenarios:
+  enabled: true
+
+  price_reference: post_adjustment_retail_forecast
+
+  assumption: explicit_reference_as_no_bog_proxy
+
+  spending_amount_strategy: historical_positive_median
+  amount_scope: product_specific
+  min_positive_samples: 5
+
+  require_matching_units: true
+  reject_non_positive_prices: true
+
+  unsupported_products_policy: unavailable
+
+  pre_bog_formula_verified: false
+  scenario_status: illustrative_assumption_only
+  causal_interpretation: false
+
+limitations:
+  - Missing labels are not treated as no spending.
+  - Zero spending does not distinguish NO_ACTION from CONTRIBUTE.
+  - CONTRIBUTE probabilities are not identifiable.
+  - Official validation has no verified SPEND samples.
+  - BOG annotations lack historical availability timestamps.
+  - Probability calibration is not independently verified.
+  - Price scenarios rely on explicit unverified assumptions.
