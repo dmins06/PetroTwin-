@@ -1,0 +1,66 @@
+
+schema_version: petrotwin-xgboost-v1
+
+model_name: xgboost
+model_version: xgboost-v1
+
+random_seed: 42
+
+validation_config: configs/validation.yaml
+
+target_column: price_value
+product_column: product_id
+time_column: effective_at_local
+origin_time_column: forecast_origin_local
+
+horizon: 1
+
+model:
+  objective: reg:squarederror
+  n_estimators: 200
+  max_depth: 4
+  learning_rate: 0.05
+  subsample: 0.8
+  colsample_bytree: 0.8
+  min_child_weight: 3
+  reg_alpha: 0.0
+  reg_lambda: 1.0
+  tree_method: hist
+  n_jobs: 1
+  random_state: 42
+
+features:
+  lags: [1, 2, 3, 5]
+  rolling_windows: [3, 5, 7]
+  include_exogenous: true
+  product_encoding: one_hot
+  handle_unknown_product: ignore
+  missing_value_strategy: native_nan
+  scaling_strategy: none
+  fx_max_age_days: 7
+
+  market_columns:
+    - brent_usd_per_barrel
+    - usd_vnd_rate
+
+  market_date_columns:
+    brent_usd_per_barrel: brent_observation_date
+    usd_vnd_rate: fx_observation_date
+
+fallback:
+  enabled: true
+  primary: naive_persistence
+  cold_start: global_median
+
+evaluation:
+  modes: [expanding, rolling]
+  primary_metric: mae
+  secondary_metrics:
+    - rmse
+    - mape
+    - directional_accuracy
+
+  final_test_locked: true
+  forecast_origin_policy: effective_at_minus_1_second
+  availability_policy: historical_prior_day_proxy
+  point_in_time_verified: false
