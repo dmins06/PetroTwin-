@@ -1,0 +1,82 @@
+
+schema_version: petrotwin-model-selection-v1
+random_seed: 42
+
+dataset_run_id: "28b22922e761cb08a8d8"
+
+inputs:
+  t30_predictions: reports/t30/comparison_oof_predictions.csv
+  t30_metadata: reports/t30/metadata.json
+  t31_predictions: reports/t31/selected_oof_predictions.csv
+  t31_metadata: reports/t31/metadata.json
+
+  validation_config: configs/validation.yaml
+
+output_dir: reports/t32
+
+validation:
+  primary_mode: expanding
+  supplementary_mode: rolling
+  primary_metric: mae
+
+  secondary_metrics:
+    - rmse
+    - mape
+    - directional_accuracy
+
+  final_test_locked: true
+  point_in_time_verified: false
+
+  forecast_origin_policy: effective_at_minus_1_second
+  availability_policy: historical_prior_day_proxy
+
+  expected_predictions_per_mode: 516
+
+  expected_fold_counts:
+    1: 105
+    2: 118
+    3: 130
+    4: 163
+
+metric_scopes:
+  primary: excluding_fuel_oil
+
+  supplementary:
+    - t25_compatible
+
+  excluded_products:
+    - fuel_oil_35s
+
+selection:
+  ranking_metric: mae
+
+  tie_breakers:
+    - rmse
+    - fallback_rate
+
+  baseline_reference: naive_persistence
+
+  eligible_models:
+    - naive_persistence
+    - seasonal_naive
+    - sarimax_default
+    - xgboost_default
+    - sarimax_tuned
+    - xgboost_tuned
+
+  backup_policy: best_alternative_model_family
+
+  require_baseline_improvement: true
+
+  robustness:
+    report_rolling_metrics: true
+    flag_worse_than_baseline: true
+    override_primary_ranking: false
+
+reporting:
+  per_fold: true
+  per_product: true
+  pooled: true
+  mean_std: true
+  error_analysis: true
+  fallback_analysis: true
