@@ -43,3 +43,9 @@ reports/t31/smoke/
 # T33 generated detailed SHAP reports
 reports/t33/feature_explanations.csv
 reports/t33/local_top_k.csv
+
+# T34 generated detailed what-if reports
+reports/t34/market_predictions.csv
+reports/t34/bog_scenarios.csv
+reports/t34/model_comparison.csv
+reports/t34/market_interactions.csv
