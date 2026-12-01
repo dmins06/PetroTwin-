@@ -1,0 +1,9 @@
+model_name,candidate_id,mode,fold_id,unit_code,status,unit,total_n,valid_n,invalid_count,mae,rmse,mape,mape_valid_n,mape_excluded_zero_count,directional_accuracy,directional_valid_n,fallback_count,fallback_rate,model_prediction_count
+sarimax,sarimax_grid_004,rolling,rolling_fold_1,VND/liter,ok,VND/liter,104,104,0,396.0131,479.7642,1.8068,104,0,67.3077,104,0,0.0,104
+sarimax,sarimax_grid_004,rolling,rolling_fold_2,VND/liter,ok,VND/liter,118,118,0,318.1325,531.5449,1.6566,118,0,64.1026,117,14,11.864406779661017,104
+sarimax,sarimax_grid_004,rolling,rolling_fold_3,VND/liter,ok,VND/liter,130,130,0,367.8066,488.9474,1.9186,130,0,60.7692,130,26,20.0,104
+sarimax,sarimax_grid_004,rolling,rolling_fold_4,VND/liter,ok,VND/liter,163,163,0,373.4303,467.3994,1.9468,163,0,46.9136,162,23,14.11042944785276,140
+xgboost,xgboost_trial_011,rolling,rolling_fold_1,VND/liter,ok,VND/liter,104,104,0,373.0525,456.7536,1.7034,104,0,66.3462,104,0,0.0,104
+xgboost,xgboost_trial_011,rolling,rolling_fold_2,VND/liter,ok,VND/liter,118,118,0,405.3571,612.0269,2.1099,118,0,52.1368,117,14,11.864406779661017,104
+xgboost,xgboost_trial_011,rolling,rolling_fold_3,VND/liter,ok,VND/liter,130,130,0,390.473,508.545,2.0786,130,0,73.0769,130,0,0.0,130
+xgboost,xgboost_trial_011,rolling,rolling_fold_4,VND/liter,ok,VND/liter,163,163,0,412.8848,517.5856,2.1633,163,0,42.5926,162,23,14.11042944785276,140

@@ -1,0 +1,52 @@
+schema_version: petrotwin-sarimax-v1
+model_name: sarimax
+model_version: sarimax-t31-tuned-v1
+random_seed: 42
+validation_config: configs/validation.yaml
+target_column: price_value
+product_column: product_id
+time_column: effective_at_local
+origin_time_column: forecast_origin_local
+horizon: 1
+model:
+  order:
+  - 2
+  - 1
+  - 0
+  seasonal_order:
+  - 0
+  - 0
+  - 0
+  - 0
+  trend: null
+  enforce_stationarity: false
+  enforce_invertibility: false
+  maxiter: 200
+  min_train_samples: 30
+features:
+  exogenous_columns:
+  - brent_usd_per_barrel
+  - usd_vnd_rate
+  missing_value_strategy: train_median
+  scaling_strategy: standard_scaler
+  market_date_columns:
+    brent_usd_per_barrel: brent_observation_date
+    usd_vnd_rate: fx_observation_date
+  fx_max_age_days: 7
+fallback:
+  enabled: true
+  primary: naive_persistence
+  cold_start: global_median
+evaluation:
+  modes:
+  - expanding
+  - rolling
+  primary_metric: mae
+  secondary_metrics:
+  - rmse
+  - mape
+  - directional_accuracy
+  final_test_locked: true
+  forecast_origin_policy: effective_at_minus_1_second
+  availability_policy: historical_prior_day_proxy
+  point_in_time_verified: false

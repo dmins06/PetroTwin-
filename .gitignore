@@ -37,3 +37,5 @@ logs/**
 # Generated report assets
 reports/figures/generated/**
 *.log
+# M4 temporary tuning outputs
+reports/t31/smoke/

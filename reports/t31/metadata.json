@@ -1,0 +1,58 @@
+{
+  "schema_version": "petrotwin-tuning-v1",
+  "created_at_utc": "2026-12-01T15:52:15.442691+00:00",
+  "dataset_run_id": "28b22922e761cb08a8d8",
+  "dataset_metadata": {
+    "dataset_run_id": "28b22922e761cb08a8d8",
+    "development_rows": 1148,
+    "development_start": "2018-08-22 00:00:00+07:00",
+    "development_end": "2025-12-31 15:00:00+07:00",
+    "panel_sha256": "c5248873975cc0f530c87b36fd6b8920dacc34f7638f19de2e098d47e05b16d0",
+    "market_sha256": "055212669a4c93c93be0a4e70156756cec0e9c640ed637a1856da0c0cc1e2227",
+    "market_status_counts": [
+      {
+        "series_id": "brent_dated_usd_bbl",
+        "observation_status": "missing",
+        "count": 62
+      },
+      {
+        "series_id": "brent_dated_usd_bbl",
+        "observation_status": "observed",
+        "count": 2066
+      },
+      {
+        "series_id": "usd_vnd_sbv_reference",
+        "observation_status": "observed",
+        "count": 2400
+      }
+    ],
+    "market_observed_rows": 4466,
+    "market_missing_after_alignment": {
+      "brent": 6,
+      "fx": 15
+    },
+    "available_at_present": false
+  },
+  "config_sha256": "117b53f6ab6cf6464174723b0be65f730204c7dfac1594589a0f2a47d1c8f21c",
+  "random_seed": 42,
+  "primary_metric": "mae",
+  "metric_scope": "excluding_fuel_oil",
+  "tuning_modes": [
+    "expanding"
+  ],
+  "robustness_modes": [
+    "rolling"
+  ],
+  "final_test_locked": true,
+  "point_in_time_verified": false,
+  "smoke_test": false,
+  "completed_candidates": 23,
+  "optuna_version": "5.1.0",
+  "limitations": [
+    "Historical prior-day availability proxy.",
+    "Tuning metrics are not independent test metrics.",
+    "Rolling validation overlaps tuning periods.",
+    "Fuel oil excluded from optimization metrics.",
+    "Fallback predictions included in scoring."
+  ]
+}
