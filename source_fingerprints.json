@@ -6,6 +6,18 @@
     "domestic_fuel": "22b4498247b4328b971d079de06b489ac320525bc56380a7931b5e9cc34cfa54",
     "fx": "f0605c62265f5388e9e737aa147f26eb09ada0fa1ab1fee6488180cb8e165de0"
   },
-  "pending_dispatch": null,
+  "pending_dispatch": {
+    "change_bundle_id": "2fcb93b547843fc08a2eebb6c80e5e676d9cb45a7bf355e673ec22b3fb3256f5",
+    "changed_sources": [
+      "fx"
+    ],
+    "dispatch_id": "disp-2fcb93b54784-20261202T110234",
+    "dispatched_at_utc": "2026-12-02T11:02:34.516757Z",
+    "fingerprints": {
+      "brent": "4779a29e775c1a7e2f0fc342a9500c6942737c6ace917790edab6eeb4b537077",
+      "domestic_fuel": "22b4498247b4328b971d079de06b489ac320525bc56380a7931b5e9cc34cfa54",
+      "fx": "1904bb812f09391497617eaa1e370ddcf97c592a6b51f6351df7d71deecb1ff5"
+    }
+  },
   "schema_version": "petrotwin-detector-state-v1"
 }
