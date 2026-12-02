@@ -9,7 +9,10 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from dashboard.api_client import PetroTwinAPIClient
+try:
+    from dashboard.api_client import PetroTwinAPIClient
+except ModuleNotFoundError:
+    from api_client import PetroTwinAPIClient
 
 st.set_page_config(
     page_title="PetroTwin · Dự báo & Giám sát Giá Xăng Dầu",
