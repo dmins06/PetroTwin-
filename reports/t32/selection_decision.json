@@ -1,0 +1,46 @@
+{
+  "schema_version": "petrotwin-selection-decision-v1",
+  "status": "proposed_pending_review",
+  "dataset_run_id": "28b22922e761cb08a8d8",
+  "primary_metric": "mae",
+  "primary_validation": "expanding",
+  "supplementary_validation": "rolling",
+  "metric_scope": "excluding_fuel_oil",
+  "primary_model": {
+    "model_name": "sarimax_tuned",
+    "model_family": "sarimax",
+    "model_version": "sarimax-t31-tuned-v1",
+    "expanding_mae": 352.1886,
+    "expanding_rmse": 459.3327,
+    "rolling_mae": 363.9011,
+    "rolling_rmse": 490.6231,
+    "mae_improvement_pct": 4.998349151269526,
+    "rolling_improvement_pct": 2.8515480568366107,
+    "rolling_worse_than_baseline": false
+  },
+  "backup_model": {
+    "model_name": "xgboost_tuned",
+    "model_family": "xgboost",
+    "model_version": "xgboost-t31-tuned-v1",
+    "expanding_mae": 357.2225,
+    "expanding_rmse": 471.2153,
+    "rolling_mae": 397.861,
+    "rolling_rmse": 519.8497,
+    "mae_improvement_pct": 3.6404721211571776,
+    "rolling_improvement_pct": -6.214518830965144,
+    "rolling_worse_than_baseline": true
+  },
+  "operational_fallback": "naive_persistence",
+  "final_test_locked": true,
+  "independent_test_evaluated": false,
+  "production_ready": false,
+  "selection_reason": "Lowest pooled expanding-window MAE among eligible models.",
+  "backup_reason": "Best eligible alternative model family by expanding-window ranking.",
+  "limitations": [
+    "Selection uses development validation.",
+    "Rolling periods overlap tuning periods.",
+    "Historical availability is a prior-day proxy.",
+    "Fuel oil excluded from primary metrics.",
+    "Backup and tie-break rules are proposed."
+  ]
+}

@@ -1,0 +1,84 @@
+
+schema_version: petrotwin-explainability-v1
+
+random_seed: 42
+
+dataset_run_id: "28b22922e761cb08a8d8"
+
+processed_dir: data/processed
+
+output_dir: reports/t33
+
+inputs:
+  model_config: reports/t31/xgboost_best.yaml
+  selection_decision: reports/t32/selection_decision.json
+  reference_predictions: reports/t32/comparison_oof_predictions.csv
+  validation_config: configs/validation.yaml
+
+model:
+  model_name: xgboost_tuned
+  model_family: xgboost
+  model_version: xgboost-t31-tuned-v1
+  selection_status: proposed_pending_review
+
+explainer:
+  method: tree_shap
+  feature_perturbation: tree_path_dependent
+  model_output: raw
+  check_additivity: true
+  additivity_absolute_tolerance: 0.1
+  additivity_relative_tolerance: 0.0
+
+  fallback_policy: skip_shap
+  preserve_missing_features: true
+  causal_interpretation: false
+
+evaluation:
+  modes:
+    - expanding
+    - rolling
+
+  expected_predictions_per_mode: 516
+  expected_total_predictions: 1032
+
+  reference_prediction_absolute_tolerance: 0.01
+
+  final_test_locked: true
+  independent_test_evaluated: false
+
+  forecast_origin_policy: effective_at_minus_1_second
+  availability_policy: historical_prior_day_proxy
+  point_in_time_verified: false
+
+reporting:
+  global_importance: true
+  local_explanations: true
+  per_fold_importance: true
+  per_product_importance: true
+  feature_group_importance: true
+
+  top_k_local_features: 10
+  include_feature_values: true
+  include_missingness: true
+  include_market_staleness: true
+  include_fallback_manifest: true
+
+  importance_metric: mean_absolute_shap
+
+  market_staleness_columns:
+    - brent_age_days
+    - fx_age_days
+
+  excluded_primary_products:
+    - fuel_oil_35s
+
+limitations:
+  - SHAP measures model contribution rather than causal impact.
+  - Explanations are conditional on the fitted XGBoost model.
+  - Correlated features may share or redistribute attribution.
+  - Fallback predictions do not receive XGBoost SHAP values.
+  - Historical market availability is not independently verified.
+  - Model selection remains subject to team review.
+  - Independent final test remains locked.
+  - BOG is not a direct predictor in the selected XGBoost model.
+  - Production readiness has not been established.

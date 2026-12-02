@@ -1,0 +1,17 @@
+mode,fold_id,model_name,model_version,train_n,evaluation_n,event_count,actual_update_count,scenario_count,prediction_n,baseline_n,sensitivity_valid_n,sensitivity_excluded_n,fallback_n,unavailable_shock_n,max_reference_error,status
+expanding,expanding_fold_1,sarimax_tuned,sarimax-t31-tuned-v1,632,105,26,105,9,945,105,936,9,9,0,7.275957614183426e-12,PASS
+expanding,expanding_fold_1,xgboost_tuned,xgboost-t31-tuned-v1,632,105,26,105,9,945,105,936,9,9,0,0.0,PASS
+expanding,expanding_fold_2,sarimax_tuned,sarimax-t31-tuned-v1,737,118,26,118,9,1062,118,936,126,126,0,7.275957614183426e-12,PASS
+expanding,expanding_fold_2,xgboost_tuned,xgboost-t31-tuned-v1,737,118,26,118,9,1062,118,936,126,126,0,0.0,PASS
+expanding,expanding_fold_3,sarimax_tuned,sarimax-t31-tuned-v1,855,130,26,130,9,1170,130,912,258,234,30,7.275957614183426e-12,PASS
+expanding,expanding_fold_3,xgboost_tuned,xgboost-t31-tuned-v1,855,130,26,130,9,1170,130,1140,30,0,30,0.0,PASS
+expanding,expanding_fold_4,sarimax_tuned,sarimax-t31-tuned-v1,985,163,28,163,9,1467,163,1260,207,207,0,7.275957614183426e-12,PASS
+expanding,expanding_fold_4,xgboost_tuned,xgboost-t31-tuned-v1,985,163,28,163,9,1467,163,1260,207,207,0,0.0,PASS
+rolling,rolling_fold_1,sarimax_tuned,sarimax-t31-tuned-v1,284,105,26,105,9,945,105,936,9,9,0,7.275957614183426e-12,PASS
+rolling,rolling_fold_1,xgboost_tuned,xgboost-t31-tuned-v1,284,105,26,105,9,945,105,936,9,9,0,0.0,PASS
+rolling,rolling_fold_2,sarimax_tuned,sarimax-t31-tuned-v1,321,118,26,118,9,1062,118,936,126,126,0,7.275957614183426e-12,PASS
+rolling,rolling_fold_2,xgboost_tuned,xgboost-t31-tuned-v1,321,118,26,118,9,1062,118,936,126,126,0,0.0,PASS
+rolling,rolling_fold_3,sarimax_tuned,sarimax-t31-tuned-v1,367,130,26,130,9,1170,130,912,258,234,30,7.275957614183426e-12,PASS
+rolling,rolling_fold_3,xgboost_tuned,xgboost-t31-tuned-v1,367,130,26,130,9,1170,130,1140,30,0,30,0.0,PASS
+rolling,rolling_fold_4,sarimax_tuned,sarimax-t31-tuned-v1,429,163,28,163,9,1467,163,1260,207,207,0,7.275957614183426e-12,PASS
+rolling,rolling_fold_4,xgboost_tuned,xgboost-t31-tuned-v1,429,163,28,163,9,1467,163,1260,207,207,0,0.0,PASS

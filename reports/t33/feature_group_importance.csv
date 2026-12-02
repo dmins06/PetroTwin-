@@ -1,0 +1,11 @@
+mode,unit_code,feature_group,mean_abs_group_shap,mean_group_shap,sample_count,importance_rank
+expanding,VND/liter,domestic_price_history,1155.2245615854329,270.61214479154063,478,1
+expanding,VND/liter,brent,208.17931904176163,-87.00021066192429,478,2
+expanding,VND/liter,product_identity,145.92299190023328,-3.237359135127217,478,3
+expanding,VND/liter,combined_market,79.37523146385179,52.962607070928335,478,4
+expanding,VND/liter,exchange_rate,64.85328041462843,-31.424051374976354,478,5
+rolling,VND/liter,domestic_price_history,1386.275502245842,-1281.4856197148342,478,1
+rolling,VND/liter,combined_market,238.8235973144363,-189.07346223117042,478,2
+rolling,VND/liter,brent,125.65886006989052,-16.629712951186438,478,3
+rolling,VND/liter,product_identity,116.88716268950925,-5.700002891373933,478,4
+rolling,VND/liter,exchange_rate,113.62418875762233,-14.566954184245615,478,5

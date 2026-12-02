@@ -1,0 +1,107 @@
+
+schema_version: petrotwin-scenarios-v1
+
+random_seed: 42
+
+dataset_run_id: "28b22922e761cb08a8d8"
+
+processed_dir: data/processed
+output_dir: reports/t34
+
+inputs:
+  validation_config: configs/validation.yaml
+  model_selection: reports/t32/selection_decision.json
+
+  xgboost_config: reports/t31/xgboost_best.yaml
+  sarimax_config: reports/t31/sarimax_best.yaml
+
+  bog_config: configs/bog.yaml
+
+model:
+  primary_model: sarimax_tuned
+  backup_model: xgboost_tuned
+
+  model_version: sarimax-t31-tuned-v1
+  backup_model_version: xgboost-t31-tuned-v1
+
+  preserve_fitted_parameters: true
+  allow_refit: false
+  update_with_scenario_predictions: false
+
+scenario_design:
+  method: factorial_grid
+
+  brent_change_pct:
+    - -15
+    - 0
+    - 15
+
+  usd_vnd_change_pct:
+    - -2
+    - 0
+    - 2
+
+  baseline:
+    brent_change_pct: 0
+    usd_vnd_change_pct: 0
+
+  include_individual_effects: true
+  include_combined_effects: true
+
+forecast:
+  horizon: 1
+
+  forecast_origin_policy: effective_at_minus_1_second
+
+  availability_policy: historical_prior_day_proxy
+
+  require_positive_predictions: true
+
+  preserve_actual_history: true
+
+bog:
+  enabled: true
+
+  scenario_source: t32b
+
+  spending_amount_strategy: historical_positive_median
+
+  require_matching_units: true
+
+  pre_bog_formula_verified: false
+
+  causal_interpretation: false
+
+  scenario_status: illustrative_assumption_only
+
+evaluation:
+  primary_model: sarimax_tuned
+  supplementary_model: xgboost_tuned
+
+  compare_against_baseline: true
+
+  metrics:
+    - absolute_price_change
+    - percentage_price_change
+
+  final_test_locked: true
+  independent_test_evaluated: false
+
+  point_in_time_verified: false
+
+reporting:
+  save_predictions: true
+  save_scenario_comparison: true
+  save_market_sensitivity: true
+  save_bog_scenarios: true
+  save_metadata: true
+
+limitations:
+  - Market shocks are illustrative assumptions.
+  - Historical market availability is not independently verified.
+  - Scenario predictions are not actual retail prices.
+  - BOG scenarios use unverified price assumptions.
+  - BOG is not a direct predictor in the selected XGBoost model.
+  - Scenario analysis does not establish causal effects.
+  - Independent final test remains locked.
+  - Production readiness has not been established.

@@ -1,0 +1,61 @@
+{
+  "schema_version": "petrotwin-bog-benchmark-v1",
+  "created_at_utc": "2026-12-02T08:23:55.268321+00:00",
+  "dataset_run_id": "28b22922e761cb08a8d8",
+  "dataset_metadata": {
+    "dataset_run_id": "28b22922e761cb08a8d8",
+    "development_rows": 1148,
+    "development_start": "2018-08-22 00:00:00+07:00",
+    "development_end": "2025-12-31 15:00:00+07:00",
+    "panel_sha256": "5650b6abf084f4ca9c44cc2f82525918fc200cedf492d6e9aeaf5a6ee410a957",
+    "market_sha256": "df1abd0f14626053e36f700aebdbed94460ae91436302a1383ed4c67a2f47f74",
+    "market_status_counts": [
+      {
+        "series_id": "brent_dated_usd_bbl",
+        "observation_status": "missing",
+        "count": 62
+      },
+      {
+        "series_id": "brent_dated_usd_bbl",
+        "observation_status": "observed",
+        "count": 2066
+      },
+      {
+        "series_id": "usd_vnd_sbv_reference",
+        "observation_status": "observed",
+        "count": 2400
+      }
+    ],
+    "market_observed_rows": 4466,
+    "market_missing_after_alignment": {
+      "brent": 6,
+      "fx": 15
+    },
+    "available_at_present": false
+  },
+  "config_sha256": "6a049b9cbe722ec919aba588775f3d4b43bd740127b2cb7c7a566c84ada7fd97",
+  "validation_config_sha256": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010",
+  "price_predictions_sha256": "a9b3c74df82da26d61affba606e069967fd493750157a62f2c3a535659eb0c37",
+  "prediction_rows": 2824,
+  "scenario_rows": 1032,
+  "development_rows": 1148,
+  "primary_metric": "brier_score",
+  "evaluation_semantics": "binary_spend_probability",
+  "final_test_locked": true,
+  "independent_test_evaluated": false,
+  "point_in_time_verified": false,
+  "calibration_verified": false,
+  "contribute_supported": false,
+  "no_action_identifiable": false,
+  "pre_bog_formula_verified": false,
+  "production_ready": false,
+  "limitations": [
+    "Missing labels are not treated as no spending.",
+    "Zero spending does not distinguish NO_ACTION from CONTRIBUTE.",
+    "CONTRIBUTE probabilities are not identifiable.",
+    "Official validation has no verified SPEND samples.",
+    "BOG annotations lack historical availability timestamps.",
+    "Probability calibration is not independently verified.",
+    "Price scenarios rely on explicit unverified assumptions."
+  ]
+}

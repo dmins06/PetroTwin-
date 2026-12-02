@@ -355,6 +355,14 @@ class XGBoostModel:
 
         self.model_.fit(X_train, y_train)
 
+        train_preds = np.asarray(self.model_.predict(X_train), dtype=float).reshape(-1)
+        train_err = train_preds - y_train
+        self.train_metrics_ = {
+            "train_n": int(len(y_train)),
+            "train_mae": float(np.mean(np.abs(train_err))),
+            "train_rmse": float(np.sqrt(np.mean(train_err**2))),
+        }
+
         self.is_fitted_ = True
 
         return self
@@ -379,10 +387,10 @@ class XGBoostModel:
             "global_median",
         )
 
-    def predict(
+    def prepare_prediction_matrix(
         self,
         data: pd.DataFrame,
-    ) -> pd.DataFrame:
+    ) -> tuple[pd.DataFrame, np.ndarray]:
 
         if not self.is_fitted_:
             raise RuntimeError(
@@ -468,6 +476,17 @@ class XGBoostModel:
         )
 
         X = self._build_matrix(current_features)
+
+        return current_features, X
+
+    def predict(
+        self,
+        data: pd.DataFrame,
+    ) -> pd.DataFrame:
+
+        current_features, X = (
+            self.prepare_prediction_matrix(data)
+        )
 
         raw_predictions = self.model_.predict(X)
 

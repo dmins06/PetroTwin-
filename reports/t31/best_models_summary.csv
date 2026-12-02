@@ -1,0 +1,3 @@
+model_name,candidate_id,model_version,tuning_mae,tuning_rmse,tuning_valid_n,tuning_fallback_rate,robustness_mae,robustness_rmse,robustness_valid_n,robustness_fallback_rate,best_config,config_sha256
+sarimax,sarimax_grid_004,sarimax-t31-tuned-v1,352.1886,459.3327,515,0.12233009708737864,363.9011,490.6231,515,0.12233009708737864,reports/t31/sarimax_best.yaml,1f4b3d262a7015fce0385f3cfae0f8b69cf944209821baecda95c96b676b622a
+xgboost,xgboost_trial_009,xgboost-t31-tuned-v1,357.2225,471.2153,515,0.07184466019417475,397.861,519.8497,515,0.07184466019417475,reports/t31/xgboost_best.yaml,a0bc288183d49fd970be86a5f933524ac48efd670f3698a8eba98af47fc67726

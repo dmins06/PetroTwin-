@@ -1,0 +1,5 @@
+mode,model_name,total_n,valid_n,excluded_n,coverage_pct,fallback_n,baseline_fallback_n,unavailable_shock_n
+expanding,sarimax_tuned,4644,4044,600,87.08010335917312,576,576,30
+expanding,xgboost_tuned,4644,4272,372,91.98966408268734,342,342,30
+rolling,sarimax_tuned,4644,4044,600,87.08010335917312,576,576,30
+rolling,xgboost_tuned,4644,4272,372,91.98966408268734,342,342,30

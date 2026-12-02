@@ -1,0 +1,105 @@
+
+# PetroTwin M4 T31 - Hyperparameter Tuning
+
+schema_version: petrotwin-tuning-v1
+random_seed: 42
+
+dataset_run_id: "28b22922e761cb08a8d8"
+processed_dir: data/processed
+output_dir: reports/t31
+
+validation:
+  config_path: configs/validation.yaml
+  tuning_modes:
+    - expanding
+  robustness_modes:
+    - rolling
+  primary_metric: mae
+  metric_scope: excluding_fuel_oil
+  secondary_metrics:
+    - rmse
+    - mape
+    - directional_accuracy
+  final_test_locked: true
+  point_in_time_verified: false
+
+sarimax:
+  base_config: configs/sarimax.yaml
+  search_method: grid_search
+
+  search_space:
+    order:
+      - [0, 1, 0]
+      - [1, 1, 0]
+      - [0, 1, 1]
+      - [1, 1, 1]
+      - [2, 1, 0]
+      - [0, 1, 2]
+      - [2, 1, 1]
+      - [1, 1, 2]
+
+  fixed_parameters:
+    seasonal_order: [0, 0, 0, 0]
+    trend: null
+    maxiter: 200
+    min_train_samples: 30
+
+xgboost:
+  base_config: configs/xgboost.yaml
+  search_method: optuna_tpe
+  n_trials: 15
+  n_jobs: 1
+
+  search_space:
+    n_estimators:
+      type: categorical
+      choices: [100, 200, 300, 500]
+
+    max_depth:
+      type: int
+      low: 2
+      high: 6
+
+    learning_rate:
+      type: float
+      low: 0.01
+      high: 0.15
+      log: true
+
+    min_child_weight:
+      type: int
+      low: 1
+      high: 10
+
+    subsample:
+      type: float
+      low: 0.6
+      high: 1.0
+
+    colsample_bytree:
+      type: float
+      low: 0.6
+      high: 1.0
+
+    reg_alpha:
+      type: float
+      low: 0.0
+      high: 2.0
+
+    reg_lambda:
+      type: float
+      low: 0.1
+      high: 10.0
+      log: true
+
+selection:
+  include_default_configuration: true
+  include_fallback_predictions: true
+  require_full_prediction_coverage: true
+  track_fallback_rate: true
+  reject_invalid_predictions: true
+
+  save_best_configurations: true
+  save_trial_history: true
+  save_fold_metrics: true
+  save_metadata: true

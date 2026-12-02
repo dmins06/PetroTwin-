@@ -1,0 +1,107 @@
+{
+  "schema_version": "petrotwin-what-if-benchmark-v1",
+  "dataset_run_id": "28b22922e761cb08a8d8",
+  "development_n": 1148,
+  "config_sha256": "8bf05f0f78b3252589d6b4aadedf0338313bd3e31f17cdc84818d389c6412d24",
+  "selection_sha256": "1e700e63f2f6e7e4ee2cd4c62e029675b114a4ed238470332dc3a6ad6518c94a",
+  "reference_sha256": "a9b3c74df82da26d61affba606e069967fd493750157a62f2c3a535659eb0c37",
+  "input_config_hashes": {
+    "validation_config": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010",
+    "model_selection": "1e700e63f2f6e7e4ee2cd4c62e029675b114a4ed238470332dc3a6ad6518c94a",
+    "xgboost_config": "a0bc288183d49fd970be86a5f933524ac48efd670f3698a8eba98af47fc67726",
+    "sarimax_config": "1f4b3d262a7015fce0385f3cfae0f8b69cf944209821baecda95c96b676b622a",
+    "bog_config": "6a049b9cbe722ec919aba588775f3d4b43bd740127b2cb7c7a566c84ada7fd97"
+  },
+  "dataset_metadata": {
+    "dataset_run_id": "28b22922e761cb08a8d8",
+    "development_rows": 1148,
+    "development_start": "2018-08-22 00:00:00+07:00",
+    "development_end": "2025-12-31 15:00:00+07:00",
+    "panel_sha256": "5650b6abf084f4ca9c44cc2f82525918fc200cedf492d6e9aeaf5a6ee410a957",
+    "market_sha256": "df1abd0f14626053e36f700aebdbed94460ae91436302a1383ed4c67a2f47f74",
+    "market_status_counts": [
+      {
+        "series_id": "brent_dated_usd_bbl",
+        "observation_status": "missing",
+        "count": 62
+      },
+      {
+        "series_id": "brent_dated_usd_bbl",
+        "observation_status": "observed",
+        "count": 2066
+      },
+      {
+        "series_id": "usd_vnd_sbv_reference",
+        "observation_status": "observed",
+        "count": 2400
+      }
+    ],
+    "market_observed_rows": 4466,
+    "market_missing_after_alignment": {
+      "brent": 6,
+      "fx": 15
+    },
+    "available_at_present": false
+  },
+  "selection_status": "proposed_pending_review",
+  "primary_model": "sarimax_tuned",
+  "backup_model": "xgboost_tuned",
+  "primary_model_version": "sarimax-t31-tuned-v1",
+  "backup_model_version": "xgboost-t31-tuned-v1",
+  "validation_modes": [
+    "expanding",
+    "rolling"
+  ],
+  "model_fold_combinations": 16,
+  "market_scenario_count": 9,
+  "market_prediction_n": 18576,
+  "baseline_prediction_n": 2064,
+  "model_comparison_n": 9288,
+  "market_interaction_n": 8256,
+  "sensitivity_valid_n": 16632,
+  "sensitivity_excluded_n": 1944,
+  "bog_enabled": true,
+  "bog_scenario_n": 37152,
+  "bog_supported_spend_n": 8568,
+  "bog_unsupported_spend_n": 10008,
+  "max_reference_error": 7.275957614183426e-12,
+  "reference_tolerance": 0.01,
+  "forecast_horizon": 1,
+  "forecast_origin_policy": "effective_at_minus_1_second",
+  "availability_policy": "historical_prior_day_proxy",
+  "scenario_refit": false,
+  "scenario_history_update": false,
+  "actual_history_update": true,
+  "final_test_locked": true,
+  "independent_test_evaluated": false,
+  "point_in_time_verified": false,
+  "pre_bog_formula_verified": false,
+  "bog_probability_reestimated": false,
+  "causal_interpretation": false,
+  "production_ready": false,
+  "limitations": [
+    "Market shocks are illustrative assumptions.",
+    "Historical market availability is not independently verified.",
+    "Scenario predictions are not actual retail prices.",
+    "BOG scenarios use unverified price assumptions.",
+    "BOG is not a direct predictor in the selected XGBoost model.",
+    "Scenario analysis does not establish causal effects.",
+    "Independent final test remains locked.",
+    "Production readiness has not been established."
+  ],
+  "report_hashes": {
+    "fold_audit.csv": "d02bd049dbcf7cbd9512db20dac98432f6eb670c7d7d88f9d508001276b4db3e",
+    "scenario_coverage.csv": "76d7cd9e67a4ca74e426e06d9a7413e25d157c26ec9fbf054c73c640d8adbb72",
+    "baseline_reproduction.csv": "dee74549675653c8ed244b97a020de2be0a2a4d1fdd50595dc54249b76edee0f",
+    "market_sensitivity.csv": "3170f828e2f0d781ec143e0f0056fc0512f1c31ab588f7106b6cbe26e07e9541",
+    "market_sensitivity_per_fold.csv": "458971b1eccc2e14de22bac403ffa051c74c1166a4c0052c5e0f1509cac30e17",
+    "model_comparison_summary.csv": "4a86e0b7c40fe1570ae6217f0a2eb4505c9adff3010587388fa0fe96ec2ec3c9",
+    "market_interaction_summary.csv": "a849af7413b0c270cce7c9bfbb233ca86444fb0b9e1d87db05c54aa1a0531fc6",
+    "market_predictions.csv": "b2d1081bda0c204bc51fa9121432c2e83b8dc54676f66e22e9413e8f763f0471",
+    "model_comparison.csv": "4271b498d8f687cfd6135b6c867b6546197bb1f185a44390b29a523f720547ba",
+    "market_interactions.csv": "018c6e5d294fd975885db9fc7fa76407786138cf72e81a305d67aa291f8f36f2",
+    "bog_scenarios.csv": "b196b7c72064da954c2e5e59632b4409975f60b5c36c84b6f4b56b5940fea92a",
+    "bog_scenario_summary.csv": "235bfe1d143bbff367b3c00db177e30bbbc6354631766d049d0b2a880c098e92",
+    "bog_calibration_grid.csv": "5e5f7d902222263f3aa3be4b1b527eeac7da29f9363dcd91520824e76e5d4ef9"
+  }
+}

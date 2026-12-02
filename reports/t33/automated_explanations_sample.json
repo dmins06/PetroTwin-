@@ -1,0 +1,232 @@
+[
+  {
+    "product_id": "diesel_0001s_v",
+    "effective_at_local": "2025-12-31 15:00:00+07:00",
+    "y_pred": 17563.1484375,
+    "base_value": 19699.091796875,
+    "causal_interpretation": false,
+    "contributions_vnd": {
+      "brent_and_combined": -361.28,
+      "exchange_rate": -83.72,
+      "domestic_price_history": -1645.45
+    },
+    "p_spend": null,
+    "scenario_1_no_bog_price": 17563.1484375,
+    "scenario_2_with_bog_price": null,
+    "scenario_delta_vnd": null,
+    "stability_summary": {
+      "n_folds": 4,
+      "n_pairs": 6,
+      "mean_spearman_rho": 0.8008,
+      "min_spearman_rho": 0.6798,
+      "max_spearman_rho": 0.8829
+    },
+    "specification_status": {
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference"
+      ],
+      "unresolved_questions": [
+        "q6_unresolved_specification"
+      ],
+      "verified_count": 5,
+      "unresolved_count": 1,
+      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+    },
+    "answers": {
+      "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -361.28 VND/lít (biến nổi bật: brent_usd_per_barrel = -445.44 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
+      "q2_usd_vnd_impact": "Nhóm tỷ giá USD/VND gắn liền với mức đóng góp mô hình -83.72 VND/lít (biến nổi bật: usd_vnd_rate_rolling_std_7 = -64.77 VND/lít).",
+      "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -1645.45 VND/lít (biến nổi bật: price_value_lag_1 = -1564.14 VND/lít).",
+      "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
+      "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 17,563.1 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
+      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+    }
+  },
+  {
+    "product_id": "diesel_005s_ii",
+    "effective_at_local": "2025-12-31 15:00:00+07:00",
+    "y_pred": 16971.388671875,
+    "base_value": 19699.091796875,
+    "causal_interpretation": false,
+    "contributions_vnd": {
+      "brent_and_combined": -328.39,
+      "exchange_rate": -83.72,
+      "domestic_price_history": -2236.03
+    },
+    "p_spend": null,
+    "scenario_1_no_bog_price": 16971.388671875,
+    "scenario_2_with_bog_price": null,
+    "scenario_delta_vnd": null,
+    "stability_summary": {
+      "n_folds": 4,
+      "n_pairs": 6,
+      "mean_spearman_rho": 0.8008,
+      "min_spearman_rho": 0.6798,
+      "max_spearman_rho": 0.8829
+    },
+    "specification_status": {
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference"
+      ],
+      "unresolved_questions": [
+        "q6_unresolved_specification"
+      ],
+      "verified_count": 5,
+      "unresolved_count": 1,
+      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+    },
+    "answers": {
+      "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -328.39 VND/lít (biến nổi bật: brent_usd_per_barrel = -433.88 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
+      "q2_usd_vnd_impact": "Nhóm tỷ giá USD/VND gắn liền với mức đóng góp mô hình -83.72 VND/lít (biến nổi bật: usd_vnd_rate_rolling_std_7 = -64.77 VND/lít).",
+      "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -2236.03 VND/lít (biến nổi bật: price_value_lag_1 = -2155.11 VND/lít).",
+      "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
+      "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 16,971.4 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
+      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+    }
+  },
+  {
+    "product_id": "gasoline_e5_ron92_ii",
+    "effective_at_local": "2025-12-31 15:00:00+07:00",
+    "y_pred": 18383.7265625,
+    "base_value": 19699.091796875,
+    "causal_interpretation": false,
+    "contributions_vnd": {
+      "brent_and_combined": -357.15,
+      "exchange_rate": -90.96,
+      "domestic_price_history": -929.81
+    },
+    "p_spend": null,
+    "scenario_1_no_bog_price": 18383.7265625,
+    "scenario_2_with_bog_price": null,
+    "scenario_delta_vnd": null,
+    "stability_summary": {
+      "n_folds": 4,
+      "n_pairs": 6,
+      "mean_spearman_rho": 0.8008,
+      "min_spearman_rho": 0.6798,
+      "max_spearman_rho": 0.8829
+    },
+    "specification_status": {
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference"
+      ],
+      "unresolved_questions": [
+        "q6_unresolved_specification"
+      ],
+      "verified_count": 5,
+      "unresolved_count": 1,
+      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+    },
+    "answers": {
+      "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -357.15 VND/lít (biến nổi bật: brent_usd_per_barrel = -443.94 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
+      "q2_usd_vnd_impact": "Nhóm tỷ giá USD/VND gắn liền với mức đóng góp mô hình -90.96 VND/lít (biến nổi bật: usd_vnd_rate_rolling_std_7 = -66.98 VND/lít).",
+      "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -929.81 VND/lít (biến nổi bật: price_value_lag_1 = -920.70 VND/lít).",
+      "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
+      "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 18,383.7 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
+      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+    }
+  },
+  {
+    "product_id": "gasoline_ron95_iii",
+    "effective_at_local": "2025-12-31 15:00:00+07:00",
+    "y_pred": 19016.455078125,
+    "base_value": 19699.091796875,
+    "causal_interpretation": false,
+    "contributions_vnd": {
+      "brent_and_combined": -395.33,
+      "exchange_rate": -113.6,
+      "domestic_price_history": -414.48
+    },
+    "p_spend": null,
+    "scenario_1_no_bog_price": 19016.455078125,
+    "scenario_2_with_bog_price": null,
+    "scenario_delta_vnd": null,
+    "stability_summary": {
+      "n_folds": 4,
+      "n_pairs": 6,
+      "mean_spearman_rho": 0.8008,
+      "min_spearman_rho": 0.6798,
+      "max_spearman_rho": 0.8829
+    },
+    "specification_status": {
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference"
+      ],
+      "unresolved_questions": [
+        "q6_unresolved_specification"
+      ],
+      "verified_count": 5,
+      "unresolved_count": 1,
+      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+    },
+    "answers": {
+      "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -395.33 VND/lít (biến nổi bật: brent_usd_per_barrel = -502.67 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
+      "q2_usd_vnd_impact": "Nhóm tỷ giá USD/VND gắn liền với mức đóng góp mô hình -113.60 VND/lít (biến nổi bật: usd_vnd_rate_rolling_std_7 = -63.59 VND/lít).",
+      "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -414.48 VND/lít (biến nổi bật: price_value_lag_1 = -404.27 VND/lít).",
+      "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
+      "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 19,016.5 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
+      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+    }
+  },
+  {
+    "product_id": "kerosene_ko",
+    "effective_at_local": "2025-12-31 15:00:00+07:00",
+    "y_pred": 17371.984375,
+    "base_value": 19699.091796875,
+    "causal_interpretation": false,
+    "contributions_vnd": {
+      "brent_and_combined": -395.66,
+      "exchange_rate": -81.06,
+      "domestic_price_history": -1639.79
+    },
+    "p_spend": null,
+    "scenario_1_no_bog_price": 17371.984375,
+    "scenario_2_with_bog_price": null,
+    "scenario_delta_vnd": null,
+    "stability_summary": {
+      "n_folds": 4,
+      "n_pairs": 6,
+      "mean_spearman_rho": 0.8008,
+      "min_spearman_rho": 0.6798,
+      "max_spearman_rho": 0.8829
+    },
+    "specification_status": {
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference"
+      ],
+      "unresolved_questions": [
+        "q6_unresolved_specification"
+      ],
+      "verified_count": 5,
+      "unresolved_count": 1,
+      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+    },
+    "answers": {
+      "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -395.66 VND/lít (biến nổi bật: brent_usd_per_barrel = -477.93 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
+      "q2_usd_vnd_impact": "Nhóm tỷ giá USD/VND gắn liền với mức đóng góp mô hình -81.06 VND/lít (biến nổi bật: usd_vnd_rate_rolling_std_7 = -58.27 VND/lít).",
+      "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -1639.79 VND/lít (biến nổi bật: price_value_lag_1 = -1565.47 VND/lít).",
+      "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
+      "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 17,372.0 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
+      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+    }
+  }
+]

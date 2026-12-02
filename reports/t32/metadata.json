@@ -1,0 +1,29 @@
+{
+  "schema_version": "petrotwin-model-selection-v1",
+  "created_at_utc": "2026-12-02T08:17:05.486239+00:00",
+  "dataset_run_id": "28b22922e761cb08a8d8",
+  "config_sha256": "8c65fc0fa470815ac06965504af811abccfaa2500bd416a97d172f4bbd2b3ae6",
+  "input_sha256": {
+    "t30_predictions": "660ecc9894782d9673bb2a91e5116090eacc1e5bbd8d96045c0e2699289c11db",
+    "t30_metadata": "9f273609666b00d35bc556cc72f9ce44a1f4898af6f1009fd5d58b94cf01ed84",
+    "t31_predictions": "656e34e5d960d7683f8bb3558871c149101cdf28a10a92e69e45c066c62f338f",
+    "t31_metadata": "d60ab4815215c01f54858c8aa8d72612d56b57a4e4351bcb692e013f07295b03",
+    "validation_config": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010"
+  },
+  "prediction_rows": 6192,
+  "model_count": 6,
+  "primary_metric": "mae",
+  "primary_validation": "expanding",
+  "final_test_locked": true,
+  "point_in_time_verified": false,
+  "forecast_origin_policy": "effective_at_minus_1_second",
+  "t30_origin_reconstructed": true,
+  "independent_test_evaluated": false,
+  "limitations": [
+    "Selection uses development validation.",
+    "Rolling periods overlap tuning periods.",
+    "Historical availability is a prior-day proxy.",
+    "Fuel oil excluded from primary metrics.",
+    "Backup and tie-break rules are proposed."
+  ]
+}
