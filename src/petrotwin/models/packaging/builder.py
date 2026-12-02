@@ -166,18 +166,23 @@ def build_training_metadata(data: pd.DataFrame) -> dict:
     }
 
 
+def _instantiate_price_model(config: dict, role: str):
+    family = config["models"][role]["family"]
+    if family == "xgboost":
+        return XGBoostModel(config["inputs"]["xgboost_config"])
+    if family == "sarimax":
+        return SARIMAXModel(config["inputs"]["sarimax_config"])
+    raise ValueError(f"Unsupported price model family for {role}: {family}")
+
+
 def fit_price_models(
     config: dict,
     data: pd.DataFrame,
 ) -> dict:
 
     models = {
-        "primary": XGBoostModel(
-            config["inputs"]["xgboost_config"]
-        ),
-        "backup": SARIMAXModel(
-            config["inputs"]["sarimax_config"]
-        ),
+        role: _instantiate_price_model(config, role)
+        for role in ("primary", "backup")
     }
 
     for role, model in models.items():
@@ -449,6 +454,47 @@ def fit_bog_probability(
     return model
 
 
+def _price_model_schema(config: dict, role: str, model, price_input_columns: list[str]) -> dict:
+    family = config["models"][role]["family"]
+    base = {
+        "name": config["models"][role]["name"],
+        "version": model.model_version,
+        "family": family,
+        "input_columns": price_input_columns,
+    }
+    if family == "xgboost":
+        base["numeric_features"] = list(model.feature_columns_)
+        base["transformed_feature_names"] = list(model.input_feature_names_)
+        base["known_products"] = sorted(model.known_products_)
+    elif family == "sarimax":
+        base["exogenous_columns"] = list(model.exogenous_columns)
+        base["fitted_products"] = sorted(model.models_)
+    else:
+        raise ValueError(f"Unsupported price model family: {family}")
+    return base
+
+
+def _price_model_metadata(config: dict, role: str, model) -> dict:
+    family = config["models"][role]["family"]
+    base = {
+        "model_name": config["models"][role]["name"],
+        "model_family": family,
+        "model_version": model.model_version,
+        "artifact": config["models"][role]["artifact"],
+        "is_fitted": bool(model.is_fitted_),
+    }
+    if family == "xgboost":
+        base["known_products"] = sorted(model.known_products_)
+        base["feature_count"] = len(model.input_feature_names_)
+    elif family == "sarimax":
+        base["fitted_products"] = sorted(model.models_)
+        base["history_products"] = sorted(model.histories_)
+        base["fit_failure_products"] = sorted(model.fit_failures_)
+    else:
+        raise ValueError(f"Unsupported price model family: {family}")
+    return base
+
+
 def build_feature_schema(
     config: dict,
     models: dict,
@@ -505,33 +551,12 @@ def build_feature_schema(
             "automatic_history_update": False,
         },
         "models": {
-            "primary": {
-                "name": config["models"]["primary"]["name"],
-                "version": primary.model_version,
-                "family": "xgboost",
-                "input_columns": price_input_columns,
-                "numeric_features": list(
-                    primary.feature_columns_
-                ),
-                "transformed_feature_names": list(
-                    primary.input_feature_names_
-                ),
-                "known_products": sorted(
-                    primary.known_products_
-                ),
-            },
-            "backup": {
-                "name": config["models"]["backup"]["name"],
-                "version": backup.model_version,
-                "family": "sarimax",
-                "input_columns": price_input_columns,
-                "exogenous_columns": list(
-                    backup.exogenous_columns
-                ),
-                "fitted_products": sorted(
-                    backup.models_
-                ),
-            },
+            "primary": _price_model_schema(
+                config, "primary", primary, price_input_columns
+            ),
+            "backup": _price_model_schema(
+                config, "backup", backup, price_input_columns
+            ),
             "bog_probability": {
                 "name": bog_probability.model_name,
                 "version": bog_probability.model_version,
@@ -596,35 +621,8 @@ def build_model_metadata(
     bog_scenario = models["bog_scenario"]
 
     return {
-        "primary": {
-            "model_name": config["models"]["primary"]["name"],
-            "model_family": "xgboost",
-            "model_version": primary.model_version,
-            "artifact": config["models"]["primary"]["artifact"],
-            "is_fitted": bool(primary.is_fitted_),
-            "known_products": sorted(
-                primary.known_products_
-            ),
-            "feature_count": len(
-                primary.input_feature_names_
-            ),
-        },
-        "backup": {
-            "model_name": config["models"]["backup"]["name"],
-            "model_family": "sarimax",
-            "model_version": backup.model_version,
-            "artifact": config["models"]["backup"]["artifact"],
-            "is_fitted": bool(backup.is_fitted_),
-            "fitted_products": sorted(
-                backup.models_
-            ),
-            "history_products": sorted(
-                backup.histories_
-            ),
-            "fit_failure_products": sorted(
-                backup.fit_failures_
-            ),
-        },
+        "primary": _price_model_metadata(config, "primary", primary),
+        "backup": _price_model_metadata(config, "backup", backup),
         "fallback": {
             "model_name": "naive_persistence",
             "strategy": "last_observed_price",

@@ -1,14 +1,14 @@
 {
   "schema_version": "petrotwin-tuning-v1",
-  "created_at_utc": "2026-12-01T15:52:15.442691+00:00",
+  "created_at_utc": "2026-12-02T08:16:59.711654+00:00",
   "dataset_run_id": "28b22922e761cb08a8d8",
   "dataset_metadata": {
     "dataset_run_id": "28b22922e761cb08a8d8",
     "development_rows": 1148,
     "development_start": "2018-08-22 00:00:00+07:00",
     "development_end": "2025-12-31 15:00:00+07:00",
-    "panel_sha256": "c5248873975cc0f530c87b36fd6b8920dacc34f7638f19de2e098d47e05b16d0",
-    "market_sha256": "055212669a4c93c93be0a4e70156756cec0e9c640ed637a1856da0c0cc1e2227",
+    "panel_sha256": "5650b6abf084f4ca9c44cc2f82525918fc200cedf492d6e9aeaf5a6ee410a957",
+    "market_sha256": "df1abd0f14626053e36f700aebdbed94460ae91436302a1383ed4c67a2f47f74",
     "market_status_counts": [
       {
         "series_id": "brent_dated_usd_bbl",
@@ -33,7 +33,7 @@
     },
     "available_at_present": false
   },
-  "config_sha256": "117b53f6ab6cf6464174723b0be65f730204c7dfac1594589a0f2a47d1c8f21c",
+  "config_sha256": "f8910449767098a9952a254590dfda7bf9c58256c5ba71f714e3f355fb82453b",
   "random_seed": 42,
   "primary_metric": "mae",
   "metric_scope": "excluding_fuel_oil",

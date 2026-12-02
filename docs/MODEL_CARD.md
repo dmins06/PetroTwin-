@@ -37,18 +37,29 @@ It is not an approved production forecasting system.
 
 | Role | Model | Version |
 |---|---|---|
-| Primary | XGBoost tuned | xgboost-t31-tuned-v1 |
-| Backup | SARIMAX tuned | sarimax-t31-tuned-v1 |
+| Primary | SARIMAX tuned | sarimax-t31-tuned-v1 |
+| Backup | XGBoost tuned | xgboost-t31-tuned-v1 |
 | Operational fallback | Naive Persistence | Last observed price strategy |
 | BOG probability | Logistic Regression | bog-logistic-regression-v1 |
 | BOG scenario | Historical Positive Median | bog-scenario-median-v1 |
 
-XGBoost is the proposed primary model because it achieved
-the lowest pooled expanding-window MAE in T32.
+SARIMAX tuned is the proposed primary model because it achieved
+the lowest pooled expanding-window MAE (352.1886 VND/L, +5.00% vs Naive
+Persistence) and RMSE (459.3327 VND/L) on Linux, and also beats Naive
+Persistence under rolling-window validation (363.9011 vs 374.5825 VND/L,
++2.85%).
 
-SARIMAX is retained as the backup model because it provides
-competitive expanding-window performance and stronger
-rolling-window robustness.
+XGBoost tuned is retained as the backup model (expanding MAE 357.2225
+VND/L, +3.64% vs Naive Persistence) and powers TreeSHAP feature
+explainability in T33. Under rolling-window validation, XGBoost tuned
+(397.8610 VND/L) underperforms Naive Persistence (-6.21%) due to smaller
+training windows.
+
+Note on cross-OS reproducibility: XGBoost `hist` with `subsample < 1.0`
+and `colsample_bytree < 1.0` exhibits platform-dependent C++ STL RNG
+behavior between Windows MSVC and Linux libstdc++; all benchmarks and
+package artifacts in this candidate are reproduced consistently on Linux
+(Python 3.13, `xgboost 3.4.1`, `statsmodels 0.15.0`).
 
 The primary and backup roles are selected explicitly by
 the caller. Automatic switching between these roles is
@@ -135,7 +146,11 @@ the existing model fallback policy.
 
 ### 6.3 BOG Probability
 
-The BOG probability model uses 17 configured features.
+The BOG probability model uses 21 configured point-in-time-safe features
+(including abnormal market/price movement indicators:
+`price_increase_zscore_lag_1`, `price_increase_positive_lag_1`,
+`brent_pct_change_since_previous_event`, and
+`fx_pct_change_since_previous_event`).
 
 Current retail prices, current price changes, current BOG
 labels and current BOG amounts are excluded from predictors.
@@ -146,7 +161,7 @@ features rather than raw market inputs.
 ## 7. Inherited Validation Results
 
 The following results are inherited from the T32 model
-evaluation and selection benchmark.
+evaluation and selection benchmark (reproduced on Linux).
 
 The primary comparison excludes the fuel_oil product
 because of its insufficient history and unit concerns.
@@ -155,37 +170,37 @@ because of its insufficient history and unit concerns.
 
 | Model | MAE | RMSE |
 |---|---:|---:|
-| XGBoost tuned | 349.0428 | 466.2050 |
-| SARIMAX tuned | 352.1885 | 459.3326 |
-| SARIMAX default | 362.2888 | 474.2056 |
+| SARIMAX tuned | 352.1886 | 459.3327 |
+| XGBoost tuned | 357.2225 | 471.2153 |
+| SARIMAX default | 362.2858 | 474.1994 |
 | Naive Persistence | 370.7184 | 489.1006 |
 | Seasonal Naive | 374.2913 | 497.9215 |
-| XGBoost default | 380.3091 | 500.5398 |
+| XGBoost default | 379.2929 | 494.4558 |
 
 ### 7.2 Rolling-Window Validation
 
 | Model | MAE |
 |---|---:|
-| SARIMAX tuned | 363.9010 |
-| SARIMAX default | 371.5776 |
+| SARIMAX tuned | 363.9011 |
+| SARIMAX default | 371.5751 |
 | Naive Persistence | 374.5825 |
 | Seasonal Naive | 378.1553 |
-| XGBoost tuned | 397.4589 |
-| XGBoost default | 411.6674 |
+| XGBoost tuned | 397.8610 |
+| XGBoost default | 405.1599 |
 
 The primary comparison metric is MAE.
 
-XGBoost tuned improves expanding-window MAE by
-approximately 5.85% relative to Naive Persistence.
-
 SARIMAX tuned improves expanding-window MAE by
-approximately 5.00%.
+approximately 5.00% and rolling-window MAE by 2.85%
+relative to Naive Persistence.
 
-XGBoost tuned performs worse than Naive Persistence
-under rolling-window validation.
+XGBoost tuned improves expanding-window MAE by
+approximately 3.64% relative to Naive Persistence,
+but performs worse than Naive Persistence under
+rolling-window validation (-6.21%).
 
 The small expanding-window MAE difference between
-XGBoost and SARIMAX does not establish statistical
+SARIMAX and XGBoost does not establish statistical
 significance.
 
 These metrics describe earlier validation benchmarks,
@@ -254,8 +269,8 @@ development-period restrictions.
 
 | Artifact | Purpose |
 |---|---|
-| xgboost.joblib | Fitted primary model |
-| sarimax.joblib | Fitted backup model |
+| sarimax.joblib | Fitted primary model |
+| xgboost.joblib | Fitted backup model (and TreeSHAP target) |
 | bog_probability.joblib | Fitted BOG probability model |
 | bog_scenario.joblib | Fitted BOG scenario estimator |
 | manifest.json | Package provenance and integrity metadata |

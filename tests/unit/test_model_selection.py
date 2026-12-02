@@ -361,13 +361,13 @@ def test_primary_model(decision, ranking):
     )
 
     assert decision["primary_model"]["model_name"] == (
-        "xgboost_tuned"
+        "sarimax_tuned"
     )
 
 
 def test_backup_model(decision):
     assert decision["backup_model"]["model_name"] == (
-        "sarimax_tuned"
+        "xgboost_tuned"
     )
 
     assert (
@@ -379,11 +379,11 @@ def test_backup_model(decision):
 def test_rolling_risk_flag(decision):
     assert decision[
         "primary_model"
-    ]["rolling_worse_than_baseline"] is True
+    ]["rolling_worse_than_baseline"] is False
 
     assert decision[
         "backup_model"
-    ]["rolling_worse_than_baseline"] is False
+    ]["rolling_worse_than_baseline"] is True
 
 
 def test_operational_fallback(decision):

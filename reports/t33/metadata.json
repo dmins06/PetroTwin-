@@ -1,14 +1,14 @@
 {
   "schema_version": "petrotwin-shap-benchmark-v1",
-  "created_at_utc": "2026-12-01T17:44:37.223382+00:00",
+  "created_at_utc": "2026-12-02T08:41:37.919144+00:00",
   "dataset_run_id": "28b22922e761cb08a8d8",
   "dataset_metadata": {
     "dataset_run_id": "28b22922e761cb08a8d8",
     "development_rows": 1148,
     "development_start": "2018-08-22 00:00:00+07:00",
     "development_end": "2025-12-31 15:00:00+07:00",
-    "panel_sha256": "c5248873975cc0f530c87b36fd6b8920dacc34f7638f19de2e098d47e05b16d0",
-    "market_sha256": "055212669a4c93c93be0a4e70156756cec0e9c640ed637a1856da0c0cc1e2227",
+    "panel_sha256": "5650b6abf084f4ca9c44cc2f82525918fc200cedf492d6e9aeaf5a6ee410a957",
+    "market_sha256": "df1abd0f14626053e36f700aebdbed94460ae91436302a1383ed4c67a2f47f74",
     "market_status_counts": [
       {
         "series_id": "brent_dated_usd_bbl",
@@ -36,12 +36,12 @@
   "model_name": "xgboost_tuned",
   "model_version": "xgboost-t31-tuned-v1",
   "selection_status": "proposed_pending_review",
-  "config_sha256": "c682256f0810857c416c77c1462dd8ac929dade460c9f16c52eae49218302308",
+  "config_sha256": "6934c768e70fef9be35eaaed41979cf426d23c4742b70696195f47c65557a3f3",
   "input_sha256": {
-    "model_config": "5f87010f264a90e6b0d1da66dfb35a151ee035848740607548c56e888f796662",
-    "selection_decision": "07a526fa0e593426637b49005567bad75a9da2deda8a8f971055fac26bba494b",
-    "reference_predictions": "df10b588b5f8aa157d712eb6befb7c92fbb2410aded4d6dc27e8a7ebe7eccd43",
-    "validation_config": "639ef3098960add51b548700a02a7f20fb040708a9a58d173716304683198c9d"
+    "model_config": "a0bc288183d49fd970be86a5f933524ac48efd670f3698a8eba98af47fc67726",
+    "selection_decision": "1e700e63f2f6e7e4ee2cd4c62e029675b114a4ed238470332dc3a6ad6518c94a",
+    "reference_predictions": "a9b3c74df82da26d61affba606e069967fd493750157a62f2c3a535659eb0c37",
+    "validation_config": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010"
   },
   "shap_version": "0.54.1",
   "xgboost_version": "3.4.1",
@@ -54,7 +54,7 @@
   "feature_explanation_rows": 38572,
   "top_k_rows": 9560,
   "explanation_coverage": 0.9263565891472868,
-  "max_additivity_error": 0.02153193950653076,
+  "max_additivity_error": 0.018452778458595276,
   "max_reference_prediction_error": 0.0,
   "importance_scope": "excluding_fuel_oil",
   "importance_metric": "mean_absolute_shap",
@@ -74,5 +74,19 @@
     "Independent final test remains locked.",
     "BOG is not a direct predictor in the selected XGBoost model.",
     "Production readiness has not been established."
-  ]
+  ],
+  "fold_rank_stability_file": "fold_rank_stability.json",
+  "fold_rank_stability": {
+    "n_folds": 4,
+    "n_pairs": 6,
+    "mean_spearman_rho": 0.8008,
+    "min_spearman_rho": 0.6798,
+    "max_spearman_rho": 0.8829
+  },
+  "automated_explanations_file": "automated_explanations_sample.json",
+  "chart_files": {
+    "global_importance_chart": "reports/figures/t33/shap_global_importance.png",
+    "group_importance_chart": "reports/figures/t33/shap_group_importance.png",
+    "local_sample_chart": "reports/figures/t33/shap_local_sample.png"
+  }
 }

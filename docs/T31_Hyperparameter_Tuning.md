@@ -171,3 +171,13 @@ SARIMAX achieves lower rolling-window MAE and
 lower RMSE in both validation modes.
 
 Final model selection is deferred to T32.
+
+
+---
+
+## Audit Remediation & Linux Verification Update
+
+- **Train vs. Validation Overfitting Control**: Added explicit in-sample `train_mae`, `train_rmse`, `val_train_mae_gap`, and `overfit_ratio` metrics per fold (`reports/t31/trial_fold_metrics.csv`) and per candidate trial (`reports/t31/trial_history.csv`) for both `SARIMAXModel` and `XGBoostModel`, computed strictly on `fold.train_df` vs `fold.eval_df`.
+- **Portable POSIX Paths & OS-Independent Hashing**: Normalized `best_config` paths in `reports/t31/metadata.json` to POSIX slashes (`/`) and updated `file_sha256` to normalize CRLF/LF on text files while preserving raw-byte hashing on binaries.
+- **Cross-OS Reproducibility Finding**: Identified that XGBoost `hist` with `subsample < 1.0` and `colsample_bytree < 1.0` uses platform-specific C++ STL random distributions (Windows MSVC vs. Linux libstdc++). All T30–T35 benchmarks were regenerated consistently on Linux (Python 3.13, `xgboost 3.4.1`, `optuna 5.1.0`, `statsmodels 0.15.0`).
+- **Final Test Lock**: `final_test` (2026) remained strictly excluded and untouched throughout tuning.

@@ -1,12 +1,12 @@
 {
   "benchmark_version": "petrotwin-t30-v1",
-  "created_at_utc": "2026-12-01T04:43:28.457845+00:00",
+  "created_at_utc": "2026-12-02T07:58:22.451934+00:00",
   "dataset_run_id": "28b22922e761cb08a8d8",
   "development_rows": 1148,
   "development_start": "2018-08-22 00:00:00+07:00",
   "development_end": "2025-12-31 15:00:00+07:00",
-  "panel_sha256": "c5248873975cc0f530c87b36fd6b8920dacc34f7638f19de2e098d47e05b16d0",
-  "market_sha256": "055212669a4c93c93be0a4e70156756cec0e9c640ed637a1856da0c0cc1e2227",
+  "panel_sha256": "5650b6abf084f4ca9c44cc2f82525918fc200cedf492d6e9aeaf5a6ee410a957",
+  "market_sha256": "df1abd0f14626053e36f700aebdbed94460ae91436302a1383ed4c67a2f47f74",
   "market_status_counts": [
     {
       "series_id": "brent_dated_usd_bbl",
@@ -53,15 +53,15 @@
     "excluding_fuel_oil"
   ],
   "config_sha256": {
-    "validation": "639ef3098960add51b548700a02a7f20fb040708a9a58d173716304683198c9d",
-    "sarimax": "67ace0d4b4f0447e0bcfe48584e426d22109112a4eb8195d01c0061eb5c1a279",
-    "xgboost": "5a6be9bc1c943765ea0db360c8152c4c32edee531913415e561c884b059606e3"
+    "validation": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010",
+    "sarimax": "997f4be16b50b512ccc464ddb5fd127d8850a13875e6239c999e336031dc2990",
+    "xgboost": "7766afa16aaed7b2812d812c41ef500636570d55bba511d54099791c551b0748"
   },
   "software_versions": {
-    "python": "3.13.7",
-    "pandas": "3.1.1",
-    "numpy": "2.5.5",
-    "scikit_learn": "1.9.1",
+    "python": "3.13.15",
+    "pandas": "3.0.3",
+    "numpy": "2.5.1",
+    "scikit_learn": "1.9.0",
     "statsmodels": "0.15.0",
     "xgboost": "3.4.1"
   },

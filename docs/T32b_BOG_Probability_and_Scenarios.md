@@ -592,3 +592,18 @@ Pending team review.
 Production status:
 
 Not production-ready.
+
+
+---
+
+## Audit Remediation & Linux Verification Update
+
+- **Abnormal Market & Price Movement Features Added** (`configs/bog.yaml`, 21 point-in-time-safe features total):
+  - `price_increase_zscore_lag_1`
+  - `price_increase_positive_lag_1`
+  - `brent_pct_change_since_previous_event`
+  - `fx_pct_change_since_previous_event`
+- **Honest Validation Performance (No Label Fabrication)**:
+  - Official 2024–2025 validation folds (`275` labeled obs, `0` observed `SPEND` events): status remains explicitly `undefined_single_class` (calibration cannot be verified on 2024–2025 alone).
+  - Supplementary historical expanding folds (2021–2023, `141` labeled obs, `86` `SPEND` events): `bog_logistic_regression` achieves Brier `0.1638` and accuracy `0.8085` vs `historical_frequency` baseline Brier `0.2645` and accuracy `0.6099`.
+  - Dual scenarios (`Scenario 1: No BOG` vs `Scenario 2: With BOG`) remain labeled `illustrative_assumption_only` / `insufficient_spending_history` where appropriate (`pre_bog_formula_verified = false`, `causal_interpretation = false`).

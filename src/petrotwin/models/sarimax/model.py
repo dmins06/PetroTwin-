@@ -215,6 +215,7 @@ class SARIMAXModel:
             train[self.target_column].median()
         )
 
+        in_sample_errors: list[np.ndarray] = []
         for product_id, group in train.groupby(
             self.product_column,
             sort=False,
@@ -279,6 +280,12 @@ class SARIMAXModel:
                     continue
 
                 self.models_[product_id] = fitted
+                burn = min(int(self.order[1]), max(0, len(target) - 1))
+                fitted_vals = np.asarray(fitted.fittedvalues, dtype=float)[burn:]
+                actual_vals = target.to_numpy(dtype=float)[burn:]
+                valid_mask = np.isfinite(fitted_vals) & np.isfinite(actual_vals)
+                if valid_mask.any():
+                    in_sample_errors.append(fitted_vals[valid_mask] - actual_vals[valid_mask])
 
             except (
                 ValueError,
@@ -293,6 +300,20 @@ class SARIMAXModel:
                     product_id,
                     exc,
                 )
+
+        if in_sample_errors:
+            pooled_err = np.concatenate(in_sample_errors)
+            self.train_metrics_ = {
+                "train_n": int(pooled_err.size),
+                "train_mae": float(np.mean(np.abs(pooled_err))),
+                "train_rmse": float(np.sqrt(np.mean(pooled_err**2))),
+            }
+        else:
+            self.train_metrics_ = {
+                "train_n": 0,
+                "train_mae": float("nan"),
+                "train_rmse": float("nan"),
+            }
 
         self.is_fitted_ = True
 

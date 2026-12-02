@@ -145,8 +145,8 @@ def test_price_predictions_positive(
 @pytest.mark.parametrize(
     "role,version",
     [
-        ("primary", "xgboost-t31-tuned-v1"),
-        ("backup", "sarimax-t31-tuned-v1"),
+        ("primary", "sarimax-t31-tuned-v1"),
+        ("backup", "xgboost-t31-tuned-v1"),
     ],
 )
 def test_price_model_version(
@@ -482,7 +482,7 @@ def test_missing_market_values_supported(
 # --------------------------------------------------
 
 
-def test_backup_short_history_fallback(
+def test_sarimax_short_history_fallback(
     inference,
     loaded,
     history,
@@ -490,9 +490,9 @@ def test_backup_short_history_fallback(
 ):
     product = "gasoline_e10_ron95_iii"
 
-    assert product in loaded.backup.histories_
+    assert product in loaded.primary.histories_
 
-    assert product not in loaded.backup.models_
+    assert product not in loaded.primary.models_
 
     latest = (
         history.loc[
@@ -510,7 +510,7 @@ def test_backup_short_history_fallback(
 
     predictions = inference.predict_price(
         fallback_event,
-        role="backup",
+        role="primary",
     )
 
     assert len(predictions) == 1

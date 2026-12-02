@@ -73,7 +73,7 @@
     "causal_interpretation": false,
     "feature_rows": 172,
     "local_rows": 4,
-    "max_additivity_error": 0.005472242832183838,
+    "max_additivity_error": 0.014312744140625,
     "status": "PASS"
   },
   "status": "PASS",

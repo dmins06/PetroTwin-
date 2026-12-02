@@ -1,14 +1,14 @@
 {
   "schema_version": "petrotwin-model-selection-v1",
-  "created_at_utc": "2026-12-01T16:06:02.063014+00:00",
+  "created_at_utc": "2026-12-02T08:17:05.486239+00:00",
   "dataset_run_id": "28b22922e761cb08a8d8",
-  "config_sha256": "a0fac493a661d882eef917017d78fbe4906461f7964c6a922ca2896ce12d52d4",
+  "config_sha256": "8c65fc0fa470815ac06965504af811abccfaa2500bd416a97d172f4bbd2b3ae6",
   "input_sha256": {
-    "t30_predictions": "af49bf3472ad5d66a4f1138326fb27539a335e6441b65ca901a26323ea377c1e",
-    "t30_metadata": "6875964e07ccc2bf07c37a6aa7fa8d4d5321152027872a1b6d31fefc9e1a6b9e",
-    "t31_predictions": "5127ad459d0e93a5bf059166e05b5ef579cbf4621e5d5a5f2f74807af8dda181",
-    "t31_metadata": "d5b5d1b1f0a8533dc2329199d1c8f6477adcfa1c64c7e8a0f81fe9dbcbe8e9fc",
-    "validation_config": "639ef3098960add51b548700a02a7f20fb040708a9a58d173716304683198c9d"
+    "t30_predictions": "660ecc9894782d9673bb2a91e5116090eacc1e5bbd8d96045c0e2699289c11db",
+    "t30_metadata": "9f273609666b00d35bc556cc72f9ce44a1f4898af6f1009fd5d58b94cf01ed84",
+    "t31_predictions": "656e34e5d960d7683f8bb3558871c149101cdf28a10a92e69e45c066c62f338f",
+    "t31_metadata": "d60ab4815215c01f54858c8aa8d72612d56b57a4e4351bcb692e013f07295b03",
+    "validation_config": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010"
   },
   "prediction_rows": 6192,
   "model_count": 6,

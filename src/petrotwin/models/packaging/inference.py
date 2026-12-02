@@ -321,8 +321,16 @@ class PackageInference:
 
         if self._explainer is None:
 
+            xgb_model = None
+            for role in ("primary", "backup"):
+                if self.package.manifest["models"][role].get("model_family") == "xgboost":
+                    xgb_model = self.package.get_model(role)
+                    break
+            if xgb_model is None:
+                raise RuntimeError("No XGBoost model available in package for TreeSHAP.")
+
             self._explainer = XGBoostSHAPExplainer(
-                self.package.primary
+                xgb_model
             )
 
         return self._explainer.explain(inputs)

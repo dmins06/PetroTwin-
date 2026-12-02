@@ -116,7 +116,11 @@ def load_reference_predictions(
         )
     )
 
-    primary = decision["primary_model"]
+    target_entry = decision["primary_model"]
+    if target_entry["model_name"] != config["model"]["model_name"]:
+        backup_entry = decision.get("backup_model") or {}
+        if backup_entry.get("model_name") == config["model"]["model_name"]:
+            target_entry = backup_entry
 
     for key in [
         "model_name",
@@ -124,7 +128,7 @@ def load_reference_predictions(
         "model_version",
     ]:
 
-        if primary[key] != config["model"][key]:
+        if target_entry[key] != config["model"][key]:
             raise ValueError(
                 f"T32 selection mismatch: {key}"
             )
@@ -147,7 +151,7 @@ def load_reference_predictions(
 
     reference = reference.loc[
         reference["model_name"].eq(
-            primary["model_name"]
+            target_entry["model_name"]
         )
     ].copy()
 
@@ -166,7 +170,7 @@ def load_reference_predictions(
         )
 
     if not reference["model_version"].eq(
-        primary["model_version"]
+        target_entry["model_version"]
     ).all():
         raise ValueError(
             "Reference model version mismatch."
@@ -993,6 +997,62 @@ def run_shap_benchmark(
             output_dir / filename,
             index=False,
         )
+
+    from petrotwin.models.explainability.explanation_layer import (
+        build_automated_explanation,
+        compute_fold_rank_stability,
+        generate_shap_charts,
+    )
+
+    fold_stability = compute_fold_rank_stability(per_fold)
+    (output_dir / "fold_rank_stability.json").write_text(
+        json.dumps(fold_stability, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    # Build a sample of automated explanations (latest explained event per product in expanding mode)
+    sample_explanations = []
+    local_sample_features = None
+    exp_explained = local.loc[
+        local["mode"].eq("expanding")
+        & local["explanation_status"].eq("explained")
+    ].sort_values("effective_at_local")
+    for product_id, prod_df in exp_explained.groupby("product_id", sort=True):
+        last_row = prod_df.iloc[-1]
+        row_features = features.loc[
+            features["mode"].eq(last_row["mode"])
+            & features["fold_id"].eq(last_row["fold_id"])
+            & features["product_id"].eq(last_row["product_id"])
+            & features["effective_at_local"].eq(last_row["effective_at_local"])
+        ]
+        if local_sample_features is None and not row_features.empty:
+            local_sample_features = row_features
+        sample_explanations.append(
+            build_automated_explanation(
+                local_row=last_row,
+                feature_rows=row_features,
+                stability=fold_stability,
+            )
+        )
+
+    chart_paths = generate_shap_charts(
+        global_importance=global_importance,
+        group_importance=group_importance,
+        local_sample_features=local_sample_features,
+        output_dir=Path("reports/figures/t33"),
+    )
+
+    (output_dir / "automated_explanations_sample.json").write_text(
+        json.dumps(sample_explanations, indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
+    )
+
+    metadata["fold_rank_stability_file"] = "fold_rank_stability.json"
+    metadata["fold_rank_stability"] = fold_stability
+    metadata["automated_explanations_file"] = "automated_explanations_sample.json"
+    metadata["chart_files"] = {
+        name: Path(path).as_posix() for name, path in chart_paths.items()
+    }
 
     (
         output_dir / "metadata.json"

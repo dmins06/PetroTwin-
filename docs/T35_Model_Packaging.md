@@ -571,3 +571,16 @@ The independent final test remains locked.
 
 Team review, live integration and production
 approval remain pending.
+
+
+---
+
+## Audit Remediation & Linux Verification Update
+
+- **Config-Driven Role Dispatch**: Updated `configs/model_package.yaml`, `builder.py`, `loader.py`, and `inference.py` to dispatch `primary` (`sarimax_tuned` / `sarimax.joblib`) and `backup` (`xgboost_tuned` / `xgboost.joblib`) by `model_family`, while TreeSHAP automatically targets the packaged `xgboost` role.
+- **OS-Independent Manifest Hashing**: Text files (`.yaml`, `.json`, `.csv`, `.md`) normalize CRLF/LF before SHA-256 hashing; binary `.joblib` artifacts retain exact raw-byte SHA-256 verification.
+- **Reproducible Package Build for M5 Handover**: Binary `.joblib` artifacts under `artifacts/models/` are excluded from Git by `.gitignore` to keep the repository lightweight. M5 can deterministically rebuild and verify the exact package (`artifacts/models/petrotwin-m4-v1`) on Linux without retraining/tuning changes via:
+  ```bash
+  PYTHONPATH=src python3 -m petrotwin.models.packaging.builder
+  ```
+  and load it directly via `load_model_package("artifacts/models/petrotwin-m4-v1", trusted=True)` + `PackageInference(package)` with zero retraining.

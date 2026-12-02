@@ -295,19 +295,18 @@ def validate_baseline(predictions, reference):
 def create_model(config, model_name):
 
     if model_name == "xgboost_tuned":
-
         path = config["inputs"]["xgboost_config"]
-
-        expected_version = config["model"]["model_version"]
-
     elif model_name == "sarimax_tuned":
-
         path = config["inputs"]["sarimax_config"]
-
-        expected_version = config["model"]["backup_model_version"]
-
     else:
         raise ValueError(f"Unsupported model: {model_name}")
+
+    if model_name == config["model"]["primary_model"]:
+        expected_version = config["model"]["model_version"]
+    elif model_name == config["model"]["backup_model"]:
+        expected_version = config["model"]["backup_model_version"]
+    else:
+        raise ValueError(f"Model not in config roles: {model_name}")
 
     model = MODEL_CLASSES[model_name](path)
 
@@ -804,6 +803,37 @@ def run_what_if_benchmark(
         reports["bog_scenario_summary.csv"] = (
             summarize_bog_scenarios(bog)
         )
+
+        # Generate configurable multi-level BOG withdrawal/levy calibration grid
+        # per expanding fold (fit strictly on fold.train_df to preserve temporal causality).
+        cal_frames = []
+        for cal_fold in iter_validation_splits(
+            data,
+            config_path=config["inputs"]["validation_config"],
+            mode="expanding",
+        ):
+            fold_primary_baseline = market.loc[
+                market["mode"].eq("expanding")
+                & market["fold_id"].eq(cal_fold.fold_id)
+                & market["model_name"].eq(config["model"]["primary_model"])
+                & market["is_baseline"]
+            ].copy()
+            if fold_primary_baseline.empty:
+                continue
+            cal_estimator = BOGScenarioEstimator(config["inputs"]["bog_config"])
+            cal_estimator.fit(cal_fold.train_df)
+            cal_engine = BOGWhatIfEngine(cal_estimator)
+            cal_frames.append(
+                cal_engine.run_calibration_grid(
+                    fold_primary_baseline,
+                    spend_levels=(0.0, 150.0, 300.0, 500.0, 700.0),
+                    contribute_levels=(300.0,),
+                )
+            )
+        if cal_frames:
+            reports["bog_calibration_grid.csv"] = pd.concat(
+                cal_frames, ignore_index=True
+            )
 
     metadata = {
         "schema_version": "petrotwin-what-if-benchmark-v1",

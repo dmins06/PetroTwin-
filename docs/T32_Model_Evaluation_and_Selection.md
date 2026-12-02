@@ -189,3 +189,15 @@ for subsequent SHAP explainability work.
 Retain SARIMAX Tuned as the proposed backup model.
 
 Do not unlock Final Test 2026 without authorization.
+
+
+---
+
+## Audit Remediation & Linux Verification Update
+
+- **Linux-Reproduced Selection Outcome (`excluding_fuel_oil`, 515 validation obs)**:
+  - **Rank 1 (`primary_model`)**: `sarimax_tuned` — Expanding MAE `352.1886` (`+5.00%` vs Naive Persistence `370.7184`), RMSE `459.3327`; Rolling MAE `363.9011` (`+2.85%` vs Naive `374.5825`, `rolling_worse_than_baseline = false`).
+  - **Rank 2 (`backup_model`)**: `xgboost_tuned` — Expanding MAE `357.2225` (`+3.64%` vs Naive), RMSE `471.2153`; Rolling MAE `397.8610` (`-6.21%` vs Naive, `rolling_worse_than_baseline = true`).
+  - **Operational Fallback**: `naive_persistence`.
+- **Justification**: `sarimax_tuned` achieves both the lowest expanding-window MAE/RMSE and beats the naive baseline on rolling windows without degradation, while `xgboost_tuned` is preserved as backup and TreeSHAP explainability target.
+- **OS-Independent Integrity**: `test_model_selection.py` (including SHA-256 metadata integrity checks) passes on Linux without weakening assertions. `final_test` (2026) remains locked.

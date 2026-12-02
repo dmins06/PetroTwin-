@@ -102,11 +102,11 @@ def test_selection_consistency():
     selection = validate_selection(load_config())
 
     assert selection["primary_model"]["model_name"] == (
-        "xgboost_tuned"
+        "sarimax_tuned"
     )
 
     assert selection["backup_model"]["model_name"] == (
-        "sarimax_tuned"
+        "xgboost_tuned"
     )
 
 

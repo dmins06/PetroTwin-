@@ -25,20 +25,50 @@ from petrotwin.models.packaging.manifest import (
 )
 
 
-MODEL_TYPES = {
-    "primary": XGBoostModel,
-    "backup": SARIMAXModel,
+FAMILY_TYPES = {
+    "xgboost": XGBoostModel,
+    "sarimax": SARIMAXModel,
+}
+
+FAMILY_ARTIFACTS = {
+    "xgboost": "xgboost.joblib",
+    "sarimax": "sarimax.joblib",
+}
+
+FAMILY_VERSIONS = {
+    "xgboost": "xgboost-t31-tuned-v1",
+    "sarimax": "sarimax-t31-tuned-v1",
+}
+
+FIXED_MODEL_TYPES = {
     "bog_probability": BOGProbabilityModel,
     "bog_scenario": BOGScenarioEstimator,
 }
 
-
-ARTIFACT_NAMES = {
-    "primary": "xgboost.joblib",
-    "backup": "sarimax.joblib",
+FIXED_ARTIFACTS = {
     "bog_probability": "bog_probability.joblib",
     "bog_scenario": "bog_scenario.joblib",
 }
+
+REQUIRED_ROLES = (
+    "primary",
+    "backup",
+    "bog_probability",
+    "bog_scenario",
+)
+
+
+def _expected_role_spec(role: str, metadata: dict) -> tuple[type, str, str | None]:
+    if role in ("primary", "backup"):
+        family = metadata.get("model_family")
+        if family not in FAMILY_TYPES:
+            raise ValueError(f"Unsupported model family for {role}: {family}")
+        return FAMILY_TYPES[family], FAMILY_ARTIFACTS[family], FAMILY_VERSIONS[family]
+    if role == "bog_probability":
+        return FIXED_MODEL_TYPES[role], FIXED_ARTIFACTS[role], None
+    if role == "bog_scenario":
+        return FIXED_MODEL_TYPES[role], FIXED_ARTIFACTS[role], "bog-scenario-median-v1"
+    raise ValueError(f"Unsupported model role: {role}")
 
 
 @dataclass
@@ -183,7 +213,8 @@ def validate_manifest(manifest: dict) -> None:
     artifacts = manifest["artifacts"]
 
     expected_files = {
-        *ARTIFACT_NAMES.values(),
+        *FAMILY_ARTIFACTS.values(),
+        *FIXED_ARTIFACTS.values(),
         "feature_schema.json",
         "requirements.json",
         "model_card.md",
@@ -199,9 +230,11 @@ def validate_manifest(manifest: dict) -> None:
 
         validate_filename(filename)
 
-    for role, filename in ARTIFACT_NAMES.items():
+    for role in REQUIRED_ROLES:
 
         metadata = manifest["models"][role]
+
+        _, filename, expected_version = _expected_role_spec(role, metadata)
 
         if metadata.get("artifact") != filename:
 
@@ -215,23 +248,15 @@ def validate_manifest(manifest: dict) -> None:
                 f"Unfitted model declared: {role}"
             )
 
-    expected_versions = {
-        "primary": "xgboost-t31-tuned-v1",
-        "backup": "sarimax-t31-tuned-v1",
-        "bog_scenario": "bog-scenario-median-v1",
-    }
+        if expected_version is not None:
 
-    for role, expected in expected_versions.items():
+            actual = metadata.get("model_version")
 
-        actual = manifest["models"][role][
-            "model_version"
-        ]
+            if actual != expected_version:
 
-        if actual != expected:
-
-            raise ValueError(
-                f"Unexpected model version: {role}"
-            )
+                raise ValueError(
+                    f"Unexpected model version: {role}"
+                )
 
 
 def validate_loaded_model(
@@ -241,7 +266,7 @@ def validate_loaded_model(
 ) -> None:
     """Check model type and fitted state."""
 
-    expected_type = MODEL_TYPES[role]
+    expected_type, _, _ = _expected_role_spec(role, metadata)
 
     if type(model) is not expected_type:
 
@@ -273,7 +298,7 @@ def validate_loaded_model(
                 f"Missing model history: {role}"
             )
 
-    if role == "primary":
+    if metadata.get("model_family") == "xgboost":
 
         if model.model_ is None:
 
@@ -287,7 +312,7 @@ def validate_loaded_model(
                 "Missing XGBoost feature names."
             )
 
-    if role == "backup":
+    if metadata.get("model_family") == "sarimax":
 
         if not model.models_:
 
@@ -424,7 +449,10 @@ def load_model_package(
 
     models = {}
 
-    for role, filename in ARTIFACT_NAMES.items():
+    for role in REQUIRED_ROLES:
+
+        metadata = manifest["models"][role]
+        _, filename, _ = _expected_role_spec(role, metadata)
 
         model = joblib.load(
             root / filename
@@ -433,20 +461,21 @@ def load_model_package(
         validate_loaded_model(
             role,
             model,
-            manifest["models"][role],
+            metadata,
         )
 
         models[role] = model
 
-    if list(
-        models["primary"].input_feature_names_
-    ) != feature_schema["models"]["primary"][
-        "transformed_feature_names"
-    ]:
-
-        raise ValueError(
-            "XGBoost feature schema mismatch."
-        )
+    for role in ("primary", "backup"):
+        if manifest["models"][role].get("model_family") == "xgboost":
+            if list(
+                models[role].input_feature_names_
+            ) != feature_schema["models"][role][
+                "transformed_feature_names"
+            ]:
+                raise ValueError(
+                    "XGBoost feature schema mismatch."
+                )
 
     if list(
         models["bog_probability"].feature_columns

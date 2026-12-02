@@ -337,3 +337,69 @@ class BOGWhatIfEngine:
             )
 
         return result.reset_index(drop=True)
+
+    def run_calibration_grid(
+        self,
+        predictions: pd.DataFrame,
+        *,
+        spend_levels: tuple[float, ...] = (0.0, 150.0, 300.0, 500.0, 700.0),
+        contribute_levels: tuple[float, ...] = (300.0,),
+        max_allowed_amount: float = 2000.0,
+    ) -> pd.DataFrame:
+        """Evaluate Scenario 2 across a configurable grid of hypothetical BOG spend/contribute levels.
+
+        Strictly separates hypothetical assumptions from empirical medians, validates bounds,
+        rejects non-positive resulting prices, and preserves non-causal/scenario-only metadata.
+        """
+        data = self._validate_predictions(predictions)
+
+        for lvl in spend_levels:
+            if not np.isfinite(lvl) or lvl < 0.0 or lvl > max_allowed_amount:
+                raise ValueError(
+                    f"Invalid BOG spend level {lvl}: must be in [0, {max_allowed_amount}]."
+                )
+        for lvl in contribute_levels:
+            if not np.isfinite(lvl) or lvl <= 0.0 or lvl > max_allowed_amount:
+                raise ValueError(
+                    f"Invalid BOG contribute level {lvl}: must be in (0, {max_allowed_amount}]."
+                )
+
+        grid_specs: list[tuple[str, float, float]] = [
+            ("NO_SPEND" if amt == 0.0 else "SPEND", float(amt), -float(amt))
+            for amt in spend_levels
+        ] + [
+            ("CONTRIBUTE", float(amt), float(amt))
+            for amt in contribute_levels
+        ]
+
+        rows = []
+        for record in data.to_dict("records"):
+            ref_price = float(record["y_pred"])
+            base_price = float(record["baseline_y_pred"])
+            for action, amount, signed_delta in grid_specs:
+                adj_price = ref_price + signed_delta
+                valid = np.isfinite(adj_price) and adj_price > 0.0
+                rows.append(
+                    {
+                        **record,
+                        "market_scenario_id": record["scenario_id"],
+                        "reference_price": ref_price,
+                        "bog_action": action,
+                        "calibration_level_id": f"{action.lower()}_{int(round(amount))}_vnd",
+                        "assumed_bog_amount": amount,
+                        "bog_delta": signed_delta if valid else np.nan,
+                        "bog_adjusted_price": adj_price if valid else np.nan,
+                        "combined_price_delta": (adj_price - base_price) if valid else np.nan,
+                        "bog_scenario_available": bool(valid),
+                        "bog_scenario_status": (
+                            "hypothetical_calibration_grid"
+                            if valid
+                            else "invalid_non_positive_scenario"
+                        ),
+                        "probability_reestimated": False,
+                        "causal_interpretation": False,
+                        "scenario_only": True,
+                        "production_ready": False,
+                    }
+                )
+        return pd.DataFrame(rows)

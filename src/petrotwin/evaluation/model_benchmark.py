@@ -55,12 +55,19 @@ CONFIG_PATHS = {
 FUEL_OIL_PRODUCT = "fuel_oil_35s"
 
 
-def file_sha256(path: Path) -> str:
-    """Return SHA256 checksum for reproducibility."""
+_TEXT_HASH_EXTENSIONS = frozenset({".yaml", ".yml", ".csv", ".json", ".md", ".txt", ".py"})
 
-    return hashlib.sha256(
-        path.read_bytes()
-    ).hexdigest()
+
+def file_sha256(path: Path) -> str:
+    """Return canonical OS-independent SHA256 checksum for reproducibility.
+
+    Normalizes CRLF/CR line endings to LF for text files so hashes match across
+    Windows and Linux checkouts while still detecting any content modification.
+    """
+    raw = Path(path).read_bytes()
+    if Path(path).suffix.lower() in _TEXT_HASH_EXTENSIONS:
+        raw = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(raw).hexdigest()
 
 
 def load_development_data(

@@ -58,8 +58,12 @@ features:
     - price_value_rolling_mean_3
     - price_value_rolling_std_3
     - price_change_value_lag_1
+    - price_increase_zscore_lag_1
+    - price_increase_positive_lag_1
     - brent_usd_per_barrel_lag_1
+    - brent_pct_change_since_previous_event
     - usd_vnd_rate_lag_1
+    - fx_pct_change_since_previous_event
     - bog_amount_lag_1
     - bog_class_lag_1
     - bog_no_action_count_3

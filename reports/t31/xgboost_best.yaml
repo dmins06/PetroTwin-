@@ -12,12 +12,12 @@ model:
   objective: reg:squarederror
   n_estimators: 200
   max_depth: 3
-  learning_rate: 0.05238389211546644
-  subsample: 0.7342183447506082
-  colsample_bytree: 0.9788982386144682
-  min_child_weight: 7
-  reg_alpha: 0.9961271210523057
-  reg_lambda: 7.259309546783261
+  learning_rate: 0.04068201593082868
+  subsample: 0.7554967096707672
+  colsample_bytree: 0.9932422924542197
+  min_child_weight: 8
+  reg_alpha: 0.6509633372138668
+  reg_lambda: 7.404752590741693
   tree_method: hist
   n_jobs: 1
   random_state: 42

@@ -18,11 +18,11 @@ inputs:
   bog_config: configs/bog.yaml
 
 model:
-  primary_model: xgboost_tuned
-  backup_model: sarimax_tuned
+  primary_model: sarimax_tuned
+  backup_model: xgboost_tuned
 
-  model_version: xgboost-t31-tuned-v1
-  backup_model_version: sarimax-t31-tuned-v1
+  model_version: sarimax-t31-tuned-v1
+  backup_model_version: xgboost-t31-tuned-v1
 
   preserve_fitted_parameters: true
   allow_refit: false
@@ -75,8 +75,8 @@ bog:
   scenario_status: illustrative_assumption_only
 
 evaluation:
-  primary_model: xgboost_tuned
-  supplementary_model: sarimax_tuned
+  primary_model: sarimax_tuned
+  supplementary_model: xgboost_tuned
 
   compare_against_baseline: true
 

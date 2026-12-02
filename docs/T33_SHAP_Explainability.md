@@ -625,3 +625,18 @@ what-if analysis and T35 model packaging.
 
 T33 is ready for team review within the documented
 development validation scope.
+
+
+---
+
+## Audit Remediation & Linux Verification Update
+
+- **Linux Reproducibility**: Regenerated T33 against Linux T32 reference predictions (`xgboost_tuned` in backup role) with `Maximum T32 reference error = 0.0` VND/L and `Maximum additivity error = 0.0185` (within `0.1` tolerance; `956` explained, `76` fallback).
+- **SHAP Charts Generated** (`reports/figures/t33/`):
+  - `shap_global_importance.png`
+  - `shap_group_importance.png`
+  - `shap_local_sample.png`
+- **Fold-to-Fold Rank Stability** (`reports/t33/fold_rank_stability.json`): Pairwise Spearman rank correlation across the 4 expanding folds (`6` pairs): mean `0.8008`, min `0.6798`, max `0.8829`.
+- **Automated Non-Causal Explanation Layer** (`src/petrotwin/models/explainability/explanation_layer.py`, sample in `reports/t33/automated_explanations_sample.json`):
+  - Answers the 5 explicitly specified categories (Brent impact, USD/VND impact, historical price impact, BOG usage probability/reason, Scenario 1 vs Scenario 2 difference) with `causal_interpretation = false`.
+  - **6th Question Status (`NOT VERIFIED` — T33 `PARTIALLY COMPLETE / BLOCKED`)**: Full repository audit (`docs/T20_Time_Series_Problem_Specification.md` Section 9, `docs/T33_SHAP_Explainability.md`, `README.md`, `git log`) confirmed that no formal specification defines a 6th SHAP question (only 5 topics are enumerated). T33 is therefore explicitly tracked as `PARTIALLY_COMPLETE_BLOCKED` rather than fabricated or declared fully complete.

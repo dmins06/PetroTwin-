@@ -84,8 +84,8 @@ def test_model_count(loaded):
 @pytest.mark.parametrize(
     "role,model_type",
     [
-        ("primary", XGBoostModel),
-        ("backup", SARIMAXModel),
+        ("primary", SARIMAXModel),
+        ("backup", XGBoostModel),
         ("bog_probability", BOGProbabilityModel),
         ("bog_scenario", BOGScenarioEstimator),
     ],

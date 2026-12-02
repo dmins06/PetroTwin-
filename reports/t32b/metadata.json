@@ -1,14 +1,14 @@
 {
   "schema_version": "petrotwin-bog-benchmark-v1",
-  "created_at_utc": "2026-12-01T17:12:47.315948+00:00",
+  "created_at_utc": "2026-12-02T08:23:55.268321+00:00",
   "dataset_run_id": "28b22922e761cb08a8d8",
   "dataset_metadata": {
     "dataset_run_id": "28b22922e761cb08a8d8",
     "development_rows": 1148,
     "development_start": "2018-08-22 00:00:00+07:00",
     "development_end": "2025-12-31 15:00:00+07:00",
-    "panel_sha256": "c5248873975cc0f530c87b36fd6b8920dacc34f7638f19de2e098d47e05b16d0",
-    "market_sha256": "055212669a4c93c93be0a4e70156756cec0e9c640ed637a1856da0c0cc1e2227",
+    "panel_sha256": "5650b6abf084f4ca9c44cc2f82525918fc200cedf492d6e9aeaf5a6ee410a957",
+    "market_sha256": "df1abd0f14626053e36f700aebdbed94460ae91436302a1383ed4c67a2f47f74",
     "market_status_counts": [
       {
         "series_id": "brent_dated_usd_bbl",
@@ -33,9 +33,9 @@
     },
     "available_at_present": false
   },
-  "config_sha256": "33a6edc55b902625fa605ab6e0fc6bd93cb141bd8040948f5bf1c43b924195bb",
-  "validation_config_sha256": "639ef3098960add51b548700a02a7f20fb040708a9a58d173716304683198c9d",
-  "price_predictions_sha256": "df10b588b5f8aa157d712eb6befb7c92fbb2410aded4d6dc27e8a7ebe7eccd43",
+  "config_sha256": "6a049b9cbe722ec919aba588775f3d4b43bd740127b2cb7c7a566c84ada7fd97",
+  "validation_config_sha256": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010",
+  "price_predictions_sha256": "a9b3c74df82da26d61affba606e069967fd493750157a62f2c3a535659eb0c37",
   "prediction_rows": 2824,
   "scenario_rows": 1032,
   "development_rows": 1148,

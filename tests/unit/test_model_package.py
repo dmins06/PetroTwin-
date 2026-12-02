@@ -112,11 +112,11 @@ def test_model_selection(config):
 
 
 def test_primary_model(config):
-    assert config["models"]["primary"]["name"] == "xgboost_tuned"
+    assert config["models"]["primary"]["name"] == "sarimax_tuned"
 
 
 def test_backup_model(config):
-    assert config["models"]["backup"]["name"] == "sarimax_tuned"
+    assert config["models"]["backup"]["name"] == "xgboost_tuned"
 
 
 def test_bog_probability_method(config):

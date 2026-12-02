@@ -52,16 +52,16 @@ inputs:
 
 models:
   primary:
-    name: xgboost_tuned
-    family: xgboost
-    version: xgboost-t31-tuned-v1
-    artifact: xgboost.joblib
-
-  backup:
     name: sarimax_tuned
     family: sarimax
     version: sarimax-t31-tuned-v1
     artifact: sarimax.joblib
+
+  backup:
+    name: xgboost_tuned
+    family: xgboost
+    version: xgboost-t31-tuned-v1
+    artifact: xgboost.joblib
 
   fallback:
     name: naive_persistence

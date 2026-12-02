@@ -138,6 +138,7 @@ def evaluate_candidate(
     candidate_id,
 ):
     predictions = []
+    train_fold_stats = []
     validation_config = tuning_config["validation"]
     scope = validation_config["metric_scope"]
 
@@ -165,6 +166,17 @@ def evaluate_candidate(
                 )
 
                 model.fit(split.train_df)
+
+                tm = getattr(model, "train_metrics_", None) or {}
+                train_fold_stats.append(
+                    {
+                        "mode": mode,
+                        "fold_id": split.fold_id,
+                        "train_n": int(tm.get("train_n", len(split.train_df))),
+                        "train_mae": float(tm.get("train_mae", np.nan)),
+                        "train_rmse": float(tm.get("train_rmse", np.nan)),
+                    }
+                )
 
                 fold_predictions = model.predict_walk_forward(
                     split.eval_df
@@ -221,14 +233,39 @@ def evaluate_candidate(
             "unit_code",
         ],
     )
+    if train_fold_stats:
+        tf_df = pd.DataFrame(train_fold_stats)
+        fold_metrics = fold_metrics.merge(tf_df, on=["mode", "fold_id"], how="left")
+        fold_metrics["val_train_mae_gap"] = fold_metrics["mae"] - fold_metrics["train_mae"]
+        fold_metrics["overfit_ratio"] = np.where(
+            fold_metrics["train_mae"] > 0,
+            fold_metrics["mae"] / fold_metrics["train_mae"],
+            np.nan,
+        )
 
     score = pooled.iloc[0]
 
     if not np.isfinite(float(score["mae"])):
         raise ValueError("Invalid candidate MAE.")
 
+    valid_train_maes = [s["train_mae"] for s in train_fold_stats if np.isfinite(s["train_mae"])]
+    valid_train_rmses = [s["train_rmse"] for s in train_fold_stats if np.isfinite(s["train_rmse"])]
+    mean_train_mae = float(np.mean(valid_train_maes)) if valid_train_maes else float("nan")
+    mean_train_rmse = float(np.mean(valid_train_rmses)) if valid_train_rmses else float("nan")
+    val_mae = float(score["mae"])
+    val_train_gap = float(val_mae - mean_train_mae) if np.isfinite(mean_train_mae) else float("nan")
+    overfit_ratio = (
+        float(val_mae / mean_train_mae)
+        if (np.isfinite(mean_train_mae) and mean_train_mae > 0)
+        else float("nan")
+    )
+
     return {
-        "mae": float(score["mae"]),
+        "train_mae": round(mean_train_mae, 4) if np.isfinite(mean_train_mae) else None,
+        "train_rmse": round(mean_train_rmse, 4) if np.isfinite(mean_train_rmse) else None,
+        "val_train_mae_gap": round(val_train_gap, 4) if np.isfinite(val_train_gap) else None,
+        "overfit_ratio": round(overfit_ratio, 4) if np.isfinite(overfit_ratio) else None,
+        "mae": val_mae,
         "rmse": float(score["rmse"]),
         "mape": float(score["mape"]),
         "directional_accuracy": float(
@@ -319,8 +356,12 @@ def run_tuning(
                 parameters,
                 sort_keys=True,
             ),
+            "train_mae": result["train_mae"],
+            "train_rmse": result["train_rmse"],
             "mae": result["mae"],
             "rmse": result["rmse"],
+            "val_train_mae_gap": result["val_train_mae_gap"],
+            "overfit_ratio": result["overfit_ratio"],
             "mape": result["mape"],
             "directional_accuracy": (
                 result["directional_accuracy"]
@@ -592,7 +633,7 @@ def run_tuning(
             "robustness_rmse": robust["rmse"],
             "robustness_valid_n": robust["valid_n"],
             "robustness_fallback_rate": robust["fallback_rate"],
-            "best_config": str(best_config_path),
+            "best_config": best_config_path.as_posix(),
             "config_sha256": file_sha256(best_config_path),
         })
 

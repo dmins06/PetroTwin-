@@ -20,12 +20,29 @@ SCHEMA_VERSION = "petrotwin-model-package-v1"
 DEFAULT_CONFIG = Path("configs/model_package.yaml")
 
 
+TEXT_HASH_EXTENSIONS = frozenset({
+    ".yaml",
+    ".yml",
+    ".csv",
+    ".json",
+    ".md",
+    ".txt",
+    ".py",
+})
+
+
 def file_sha256(path: str | Path) -> str:
-    """Calculate SHA-256 without loading the entire file."""
+    """Calculate OS-independent SHA-256 for text files and raw SHA-256 for binaries."""
+
+    resolved = Path(path)
+
+    if resolved.suffix.lower() in TEXT_HASH_EXTENSIONS:
+        raw = resolved.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        return hashlib.sha256(raw).hexdigest()
 
     digest = hashlib.sha256()
 
-    with Path(path).open("rb") as stream:
+    with resolved.open("rb") as stream:
 
         for chunk in iter(
             lambda: stream.read(1024 * 1024),

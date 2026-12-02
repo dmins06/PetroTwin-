@@ -2,23 +2,23 @@
   "schema_version": "petrotwin-what-if-benchmark-v1",
   "dataset_run_id": "28b22922e761cb08a8d8",
   "development_n": 1148,
-  "config_sha256": "1637a2daba2958ccb0054c8e0f9b55f0b4845eff861db306c773f8352d2ac248",
-  "selection_sha256": "07a526fa0e593426637b49005567bad75a9da2deda8a8f971055fac26bba494b",
-  "reference_sha256": "df10b588b5f8aa157d712eb6befb7c92fbb2410aded4d6dc27e8a7ebe7eccd43",
+  "config_sha256": "8bf05f0f78b3252589d6b4aadedf0338313bd3e31f17cdc84818d389c6412d24",
+  "selection_sha256": "1e700e63f2f6e7e4ee2cd4c62e029675b114a4ed238470332dc3a6ad6518c94a",
+  "reference_sha256": "a9b3c74df82da26d61affba606e069967fd493750157a62f2c3a535659eb0c37",
   "input_config_hashes": {
-    "validation_config": "639ef3098960add51b548700a02a7f20fb040708a9a58d173716304683198c9d",
-    "model_selection": "07a526fa0e593426637b49005567bad75a9da2deda8a8f971055fac26bba494b",
-    "xgboost_config": "5f87010f264a90e6b0d1da66dfb35a151ee035848740607548c56e888f796662",
-    "sarimax_config": "e02b0c627898c87111d7003a20896671b49a846a9017b17673fedb956b4f76ff",
-    "bog_config": "33a6edc55b902625fa605ab6e0fc6bd93cb141bd8040948f5bf1c43b924195bb"
+    "validation_config": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010",
+    "model_selection": "1e700e63f2f6e7e4ee2cd4c62e029675b114a4ed238470332dc3a6ad6518c94a",
+    "xgboost_config": "a0bc288183d49fd970be86a5f933524ac48efd670f3698a8eba98af47fc67726",
+    "sarimax_config": "1f4b3d262a7015fce0385f3cfae0f8b69cf944209821baecda95c96b676b622a",
+    "bog_config": "6a049b9cbe722ec919aba588775f3d4b43bd740127b2cb7c7a566c84ada7fd97"
   },
   "dataset_metadata": {
     "dataset_run_id": "28b22922e761cb08a8d8",
     "development_rows": 1148,
     "development_start": "2018-08-22 00:00:00+07:00",
     "development_end": "2025-12-31 15:00:00+07:00",
-    "panel_sha256": "c5248873975cc0f530c87b36fd6b8920dacc34f7638f19de2e098d47e05b16d0",
-    "market_sha256": "055212669a4c93c93be0a4e70156756cec0e9c640ed637a1856da0c0cc1e2227",
+    "panel_sha256": "5650b6abf084f4ca9c44cc2f82525918fc200cedf492d6e9aeaf5a6ee410a957",
+    "market_sha256": "df1abd0f14626053e36f700aebdbed94460ae91436302a1383ed4c67a2f47f74",
     "market_status_counts": [
       {
         "series_id": "brent_dated_usd_bbl",
@@ -44,10 +44,10 @@
     "available_at_present": false
   },
   "selection_status": "proposed_pending_review",
-  "primary_model": "xgboost_tuned",
-  "backup_model": "sarimax_tuned",
-  "primary_model_version": "xgboost-t31-tuned-v1",
-  "backup_model_version": "sarimax-t31-tuned-v1",
+  "primary_model": "sarimax_tuned",
+  "backup_model": "xgboost_tuned",
+  "primary_model_version": "sarimax-t31-tuned-v1",
+  "backup_model_version": "xgboost-t31-tuned-v1",
   "validation_modes": [
     "expanding",
     "rolling"
@@ -64,7 +64,7 @@
   "bog_scenario_n": 37152,
   "bog_supported_spend_n": 8568,
   "bog_unsupported_spend_n": 10008,
-  "max_reference_error": 0.0,
+  "max_reference_error": 7.275957614183426e-12,
   "reference_tolerance": 0.01,
   "forecast_horizon": 1,
   "forecast_origin_policy": "effective_at_minus_1_second",
@@ -90,17 +90,18 @@
     "Production readiness has not been established."
   ],
   "report_hashes": {
-    "fold_audit.csv": "ed67900e27c5285d7baf5035f3626a3208df852201c042b39f7972a87a4800e8",
-    "scenario_coverage.csv": "98bc322b3de0c321d7f6abf0cf86b699fa98a61fee3e4fe401150399997097bd",
-    "baseline_reproduction.csv": "bcde3ca759141a9a24d1d0a91f724a378f26447a901ccb64c4c625f4ee3ba6db",
-    "market_sensitivity.csv": "443e081f3613cdcb4d6ff6fb1b870d60eab2768a134eb02d868c9958eb0d9474",
-    "market_sensitivity_per_fold.csv": "e648d30eae036019646243d4bda5d100f7ea9ee09f32426ff54f10c23dec5eb3",
-    "model_comparison_summary.csv": "142de40b86962c1d72fc49624aa4baff679e90bbd2a61d8c642983a8b27bc25d",
-    "market_interaction_summary.csv": "214b32f1113ee70a82e5a930edc7d5ec9e71c1af48e34d802de84a51a6911192",
-    "market_predictions.csv": "e8b172af8a334e16a4829d14f66ebdbcbf01b276e4ce9611069fba0624987def",
-    "model_comparison.csv": "e34abc6f7bcfb7945e2ffa04b76618d6adc8b7f0da91880ee8fae1b55c80e5fa",
-    "market_interactions.csv": "0e3fc4584088417b47440c58e68d0b7e00a335645217777cb8e78ba8c3f16cf8",
-    "bog_scenarios.csv": "9a7e14f26dec488446a14c0ad42e2aed6bd4b424ccafaf52e924d7721b9b7c6a",
-    "bog_scenario_summary.csv": "046996246c9cec47318ef7fbc94fc03d6be547c1560c60931c2aae71593800d9"
+    "fold_audit.csv": "d02bd049dbcf7cbd9512db20dac98432f6eb670c7d7d88f9d508001276b4db3e",
+    "scenario_coverage.csv": "76d7cd9e67a4ca74e426e06d9a7413e25d157c26ec9fbf054c73c640d8adbb72",
+    "baseline_reproduction.csv": "dee74549675653c8ed244b97a020de2be0a2a4d1fdd50595dc54249b76edee0f",
+    "market_sensitivity.csv": "3170f828e2f0d781ec143e0f0056fc0512f1c31ab588f7106b6cbe26e07e9541",
+    "market_sensitivity_per_fold.csv": "458971b1eccc2e14de22bac403ffa051c74c1166a4c0052c5e0f1509cac30e17",
+    "model_comparison_summary.csv": "4a86e0b7c40fe1570ae6217f0a2eb4505c9adff3010587388fa0fe96ec2ec3c9",
+    "market_interaction_summary.csv": "a849af7413b0c270cce7c9bfbb233ca86444fb0b9e1d87db05c54aa1a0531fc6",
+    "market_predictions.csv": "b2d1081bda0c204bc51fa9121432c2e83b8dc54676f66e22e9413e8f763f0471",
+    "model_comparison.csv": "4271b498d8f687cfd6135b6c867b6546197bb1f185a44390b29a523f720547ba",
+    "market_interactions.csv": "018c6e5d294fd975885db9fc7fa76407786138cf72e81a305d67aa291f8f36f2",
+    "bog_scenarios.csv": "b196b7c72064da954c2e5e59632b4409975f60b5c36c84b6f4b56b5940fea92a",
+    "bog_scenario_summary.csv": "235bfe1d143bbff367b3c00db177e30bbbc6354631766d049d0b2a880c098e92",
+    "bog_calibration_grid.csv": "5e5f7d902222263f3aa3be4b1b527eeac7da29f9363dcd91520824e76e5d4ef9"
   }
 }

@@ -355,6 +355,14 @@ class XGBoostModel:
 
         self.model_.fit(X_train, y_train)
 
+        train_preds = np.asarray(self.model_.predict(X_train), dtype=float).reshape(-1)
+        train_err = train_preds - y_train
+        self.train_metrics_ = {
+            "train_n": int(len(y_train)),
+            "train_mae": float(np.mean(np.abs(train_err))),
+            "train_rmse": float(np.sqrt(np.mean(train_err**2))),
+        }
+
         self.is_fitted_ = True
 
         return self

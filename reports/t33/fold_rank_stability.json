@@ -1,0 +1,7 @@
+{
+  "n_folds": 4,
+  "n_pairs": 6,
+  "mean_spearman_rho": 0.8008,
+  "min_spearman_rho": 0.6798,
+  "max_spearman_rho": 0.8829
+}

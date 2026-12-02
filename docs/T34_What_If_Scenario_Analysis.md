@@ -845,3 +845,11 @@ T34 implementation and local verification are complete.
 
 The task remains pending team review and integration
 approval.
+
+
+---
+
+## Audit Remediation & Linux Verification Update
+
+- **Alignment with T32 Selection & Linux Reproducibility**: Updated `configs/scenarios.yaml` and `src/petrotwin/evaluation/what_if_benchmark.py` for `primary_model = sarimax_tuned` and `backup_model = xgboost_tuned`; all 16 model-fold combinations reproduce T32 baseline predictions with `reference_error = 0.00000000`.
+- **Configurable Multi-Level BOG Calibration Grid**: Added `BOGWhatIfEngine.run_calibration_grid()` (`src/petrotwin/scenarios/bog_what_if.py`) supporting configurable hypothetical `SPEND` (`0, 150, 300, 500, 700` VND/L) and `CONTRIBUTE` (`300` VND/L) levels with strict bounds validation, non-positive price rejection, and explicit `scenario_only = true`, `causal_interpretation = false` flags, persisted to `reports/t34/bog_calibration_grid.csv`.
