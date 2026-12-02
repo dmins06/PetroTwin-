@@ -415,6 +415,11 @@ class PetroTwinForecastService:
             )
 
             contribs = auto_expl["contributions_vnd"]
+            group_label_vi = {
+                "brent_and_combined": "Giá dầu Brent (và Brent quy đổi VND)",
+                "exchange_rate": "Tỷ giá USD/VND",
+                "domestic_price_history": "Lịch sử giá bán lẻ & các kỳ điều hành trước",
+            }
             top_group = max(contribs.items(), key=lambda kv: abs(kv[1]))
             top_feats_df = (
                 f_rows.assign(_abs=f_rows["shap_value"].abs())
@@ -430,6 +435,49 @@ class PetroTwinForecastService:
                 for r in top_feats_df.itertuples(index=False)
             ]
 
+            top_feat_desc = (
+                f"{top_features[0]['feature_name']} ({top_features[0]['shap_value']:+.2f} {unit_code})"
+                if top_features
+                else "N/A"
+            )
+            raw_answers = auto_expl["answers"]
+            bog_feat_row = bog_features[bog_features["product_id"] == pid].iloc[0]
+            brent_pct = bog_feat_row.get("brent_pct_change_since_previous_event")
+            fx_pct = bog_feat_row.get("fx_pct_change_since_previous_event")
+            bog_spend_cnt = bog_feat_row.get("bog_spend_count_3")
+            signal_parts: list[str] = []
+            if pd.notna(brent_pct):
+                signal_parts.append(f"biến động Brent so với kỳ trước = {float(brent_pct) * 100:+.2f}%")
+            if pd.notna(fx_pct):
+                signal_parts.append(f"biến động USD/VND = {float(fx_pct) * 100:+.2f}%")
+            if pd.notna(bog_spend_cnt):
+                signal_parts.append(f"số lần chi BOG trong 3 kỳ gần nhất = {int(bog_spend_cnt)}")
+            signal_summary = (
+                " Các tín hiệu đầu vào ghi nhận: " + "; ".join(signal_parts) + "."
+                if signal_parts
+                else ""
+            )
+
+            six_answers = {
+                "q1_top_driver": (
+                    f"Yếu tố tác động mạnh nhất đến lần dự báo này là nhóm "
+                    f"{group_label_vi.get(top_group[0], top_group[0])} "
+                    f"với tổng đóng góp SHAP = {top_group[1]:+.2f} {unit_code}; "
+                    f"đặc trưng đơn lẻ nổi bật nhất là {top_feat_desc}. "
+                    "(Lưu ý: SHAP phản ánh mức đóng góp trong mô hình, không khẳng định quan hệ nhân quả.)"
+                ),
+                "q2_brent_impact": raw_answers["q1_brent_impact"],
+                "q3_usd_vnd_impact": raw_answers["q2_usd_vnd_impact"],
+                "q4_historical_price_impact": raw_answers["q3_historical_price_impact"],
+                "q5_bog_usage_reason": (
+                    raw_answers["q4_bog_usage_reason"]
+                    + signal_summary
+                    + " Lưu ý: Giá tăng bất thường không đồng nghĩa chắc chắn sẽ chi Quỹ BOG; "
+                    "hệ thống luôn đánh giá theo xác suất/độ tin cậy."
+                ),
+                "q6_scenario_difference": raw_answers["q5_scenario_difference"],
+            }
+
             explanation_payload = {
                 "causal_interpretation": False,
                 "explainer_model": xgb_version,
@@ -441,7 +489,7 @@ class PetroTwinForecastService:
                 },
                 "contributions_vnd": contribs,
                 "top_features": top_features,
-                "answers": auto_expl["answers"],
+                "answers": six_answers,
             }
 
             latest_dom = latest_prices.get(pid, {}).get("latest_price")

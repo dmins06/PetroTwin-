@@ -337,14 +337,37 @@ def main() -> None:
         )
         st.altair_chart(price_chart, use_container_width=True)
 
-        # Market inputs panel (Brent & USD/VND)
+        # Market inputs panel (Brent & USD/VND: historical + continuous intra-period snapshots)
         m_col1, m_col2 = st.columns(2)
         with m_col1:
-            brent_df = off_df.dropna(subset=["brent_usd_per_barrel"])
+            brent_frames = [
+                pd.DataFrame(
+                    {
+                        "timestamp": off_df["timestamp"],
+                        "brent_usd_per_barrel": off_df["brent_usd_per_barrel"],
+                        "source": "Lịch sử kỳ điều hành",
+                    }
+                ).dropna(subset=["brent_usd_per_barrel"])
+            ]
+            if continuous_list:
+                fc_mkt = pd.DataFrame(continuous_list)
+                fc_mkt["timestamp"] = pd.to_datetime(
+                    fc_mkt["forecasted_at_utc"], utc=True
+                ).dt.tz_convert("Asia/Ho_Chi_Minh")
+                brent_frames.append(
+                    pd.DataFrame(
+                        {
+                            "timestamp": fc_mkt["timestamp"],
+                            "brent_usd_per_barrel": fc_mkt["brent_usd_per_barrel"],
+                            "source": "Snapshot dự báo giữa kỳ",
+                        }
+                    ).dropna(subset=["brent_usd_per_barrel"])
+                )
+            brent_df = pd.concat(brent_frames, ignore_index=True)
             if not brent_df.empty:
                 b_chart = (
                     alt.Chart(brent_df)
-                    .mark_area(line={"color": "#d97706"}, color="#fef3c7", opacity=0.6)
+                    .mark_line(point=True)
                     .encode(
                         x=alt.X("timestamp:T", title="Thời gian"),
                         y=alt.Y(
@@ -352,18 +375,38 @@ def main() -> None:
                             title="Brent (USD/thùng)",
                             scale=alt.Scale(zero=False),
                         ),
-                        tooltip=["timestamp:T", alt.Tooltip("brent_usd_per_barrel:Q", format=".2f")],
+                        color=alt.Color("source:N", title="Nguồn"),
+                        tooltip=["timestamp:T", "source:N", alt.Tooltip("brent_usd_per_barrel:Q", format=".2f")],
                     )
-                    .properties(height=210, title="Biến động giá dầu thô Brent (USD/thùng)")
+                    .properties(height=220, title="Biến động giá dầu thô Brent (USD/thùng)")
                 )
                 st.altair_chart(b_chart, use_container_width=True)
 
         with m_col2:
-            fx_df = off_df.dropna(subset=["usd_vnd_rate"])
+            fx_frames = [
+                pd.DataFrame(
+                    {
+                        "timestamp": off_df["timestamp"],
+                        "usd_vnd_rate": off_df["usd_vnd_rate"],
+                        "source": "Lịch sử kỳ điều hành",
+                    }
+                ).dropna(subset=["usd_vnd_rate"])
+            ]
+            if continuous_list:
+                fx_frames.append(
+                    pd.DataFrame(
+                        {
+                            "timestamp": fc_mkt["timestamp"],
+                            "usd_vnd_rate": fc_mkt["usd_vnd_rate"],
+                            "source": "Snapshot dự báo giữa kỳ",
+                        }
+                    ).dropna(subset=["usd_vnd_rate"])
+                )
+            fx_df = pd.concat(fx_frames, ignore_index=True)
             if not fx_df.empty:
                 f_chart = (
                     alt.Chart(fx_df)
-                    .mark_area(line={"color": "#2563eb"}, color="#dbeafe", opacity=0.6)
+                    .mark_line(point=True)
                     .encode(
                         x=alt.X("timestamp:T", title="Thời gian"),
                         y=alt.Y(
@@ -371,9 +414,10 @@ def main() -> None:
                             title="Tỷ giá USD/VND",
                             scale=alt.Scale(zero=False),
                         ),
-                        tooltip=["timestamp:T", alt.Tooltip("usd_vnd_rate:Q", format=",.0f")],
+                        color=alt.Color("source:N", title="Nguồn"),
+                        tooltip=["timestamp:T", "source:N", alt.Tooltip("usd_vnd_rate:Q", format=",.0f")],
                     )
-                    .properties(height=210, title="Biến động tỷ giá USD/VND")
+                    .properties(height=220, title="Biến động tỷ giá USD/VND")
                 )
                 st.altair_chart(f_chart, use_container_width=True)
     else:
@@ -422,16 +466,16 @@ def main() -> None:
         with x_col2:
             answers = expl.get("answers", {})
             q_labels = [
-                ("q1_brent_impact", "1️⃣ Tác động của giá dầu Brent"),
-                ("q2_usd_vnd_impact", "2️⃣ Tác động của tỷ giá USD/VND"),
-                ("q3_historical_price_impact", "3️⃣ Tác động của lịch sử giá bán lẻ"),
-                ("q4_bog_usage_reason", "4️⃣ Nhận định xác suất sử dụng Quỹ BOG"),
-                ("q5_scenario_difference", "5️⃣ Chênh lệch giữa 2 kịch bản BOG"),
-                ("q6_unresolved_specification", "6️⃣ Độ ổn định mô hình & Phạm vi diễn giải"),
+                ("q1_top_driver", "1️⃣ Yếu tố nào tác động nhiều nhất đến dự báo?"),
+                ("q2_brent_impact", "2️⃣ Giá dầu Brent tăng/giảm ảnh hưởng thế nào?"),
+                ("q3_usd_vnd_impact", "3️⃣ Tỷ giá USD/VND biến động ảnh hưởng thế nào?"),
+                ("q4_historical_price_impact", "4️⃣ Lịch sử giá trong nước & các kỳ điều hành trước đóng vai trò gì?"),
+                ("q5_bog_usage_reason", "5️⃣ Vì sao hệ thống đánh giá kỳ tới có khả năng sử dụng Quỹ BOG?"),
+                ("q6_scenario_difference", "6️⃣ Hai kịch bản có BOG và không có BOG chênh lệch bao nhiêu?"),
             ]
             for key, label in q_labels:
                 if key in answers:
-                    with st.expander(label, expanded=(key in {"q1_brent_impact", "q4_bog_usage_reason", "q5_scenario_difference"})):
+                    with st.expander(label, expanded=(key in {"q1_top_driver", "q5_bog_usage_reason", "q6_scenario_difference"})):
                         st.write(answers[key])
     else:
         st.info("Chạy một lần dự báo ở thanh bên trái để xem chi tiết giải thích SHAP & 6 yếu tố XAI.")

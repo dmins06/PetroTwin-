@@ -111,7 +111,18 @@ def test_e2e_unified_forecast_logging_history_and_monitoring(isolated_client: Te
     assert fc["scenario_with_bog"]["predicted_price"] < fc["scenario_no_bog"]["predicted_price"]
     assert 0.0 <= fc["bog_probability"]["p_spend"] <= 1.0
     assert fc["explanation"]["causal_interpretation"] is False
-    assert len(fc["explanation"]["answers"]) == 6
+    expected_q_keys = {
+        "q1_top_driver",
+        "q2_brent_impact",
+        "q3_usd_vnd_impact",
+        "q4_historical_price_impact",
+        "q5_bog_usage_reason",
+        "q6_scenario_difference",
+    }
+    assert set(fc["explanation"]["answers"].keys()) == expected_q_keys
+    assert all(
+        "NOT VERIFIED" not in text for text in fc["explanation"]["answers"].values()
+    )
 
     # Verify history endpoint returns logged forecasts + official actuals
     hist = isolated_client.get(

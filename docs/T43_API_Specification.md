@@ -138,12 +138,12 @@
           {"feature_name": "brent_usd_per_barrel", "feature_group": "brent", "shap_value": 98.4}
         ],
         "answers": {
-          "q1_brent_impact": "...",
-          "q2_usd_vnd_impact": "...",
-          "q3_historical_price_impact": "...",
-          "q4_bog_usage_reason": "...",
-          "q5_scenario_difference": "...",
-          "q6_stability_and_scope_note": "..."
+          "q1_top_driver": "...",
+          "q2_brent_impact": "...",
+          "q3_usd_vnd_impact": "...",
+          "q4_historical_price_impact": "...",
+          "q5_bog_usage_reason": "...",
+          "q6_scenario_difference": "..."
         }
       }
     }
