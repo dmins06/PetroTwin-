@@ -1,0 +1,48 @@
+schema_version: petrotwin-mlops-v1
+
+package:
+  registry_path: artifacts/models/registry.json
+  default_package_id: petrotwin-m4-v1
+  default_package_dir: artifacts/models/petrotwin-m4-v1
+  package_config_path: configs/model_package.yaml
+  default_model_role: primary
+  fallback_model_role: backup
+
+data:
+  processed_dir: data/processed
+  current_pointer: data/processed/current.json
+  raw_brent_path: data/raw/brent_crude_prices.csv
+  raw_fx_path: data/raw/usd_vnd_rates.csv
+  raw_domestic_path: data/raw/data_price_petro.csv
+  raw_comeco_path: data/raw/comeco_fuel_prices.csv
+
+trigger:
+  state_path: artifacts/monitoring/trigger_state.json
+  watched_sources:
+    - brent
+    - fx
+  skip_when_unchanged: true
+  default_products:
+    - gasoline_ron95_iii
+    - gasoline_e5_ron92_ii
+    - diesel_005s_ii
+    - kerosene_ko
+
+retrain_policy:
+  auto_retrain_on_new_data: false
+  min_official_periods_between_retrains: 4
+  mae_threshold_vnd: 450.0
+  rmse_threshold_vnd: 600.0
+  min_reconciled_records_for_error_trigger: 8
+  require_human_approval: true
+
+monitoring:
+  db_path: artifacts/monitoring/forecast_log.db
+  brent_max_age_days: 5
+  fx_max_age_days: 5
+  domestic_max_age_days: 14
+  timezone: Asia/Ho_Chi_Minh
+
+logging:
+  level: INFO
+  log_file: artifacts/monitoring/mlops.log

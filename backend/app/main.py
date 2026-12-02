@@ -1,0 +1,132 @@
+"""FastAPI application entrypoint for PetroTwin (T44)."""
+
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from backend.app.schemas import (
+    ForecastRequest,
+    ForecastResponse,
+    HealthResponse,
+    ReconcileRequest,
+)
+from backend.app.service import PetroTwinForecastService
+
+
+def create_app(service: PetroTwinForecastService | None = None) -> FastAPI:
+    """Application factory supporting dependency injection for unit/integration tests."""
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if not hasattr(app.state, "service") or app.state.service is None:
+            cfg_path = os.environ.get("PETROTWIN_MLOPS_CONFIG", "configs/mlops.yaml")
+            app.state.service = PetroTwinForecastService(config_path=cfg_path, auto_load=True)
+        yield
+
+    app = FastAPI(
+        title="PetroTwin Forecasting & Monitoring API",
+        version="1.0.0",
+        description=(
+            "Vietnamese domestic fuel price forecasting API serving T35 verified model packages "
+            "(Price + BOG probability + 2 BOG scenarios + TreeSHAP XAI) and T41 monitoring."
+        ),
+        lifespan=lifespan,
+    )
+
+    if service is not None:
+        app.state.service = service
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    def _get_service(request: Request) -> PetroTwinForecastService:
+        svc: PetroTwinForecastService | None = getattr(request.app.state, "service", None)
+        if svc is None:
+            raise HTTPException(
+                status_code=503,
+                detail="PetroTwinForecastService is not initialized.",
+            )
+        return svc
+
+    @app.exception_handler(ValueError)
+    async def _value_error_handler(_request: Request, exc: ValueError) -> JSONResponse:
+        return JSONResponse(
+            status_code=400,
+            content={"error": {"code": "BAD_REQUEST", "message": str(exc), "details": {}}},
+        )
+
+    @app.exception_handler(RuntimeError)
+    async def _runtime_error_handler(_request: Request, exc: RuntimeError) -> JSONResponse:
+        return JSONResponse(
+            status_code=503,
+            content={"error": {"code": "SERVICE_UNAVAILABLE", "message": str(exc), "details": {}}},
+        )
+
+    @app.get("/health", response_model=HealthResponse, tags=["System"])
+    def health(request: Request) -> dict[str, Any]:
+        return _get_service(request).get_health()
+
+    @app.get("/status", tags=["System"])
+    def status(request: Request) -> dict[str, Any]:
+        return _get_service(request).get_status()
+
+    @app.get("/api/v1/products", tags=["Reference"])
+    def list_products(request: Request) -> dict[str, Any]:
+        return _get_service(request).get_products_overview()
+
+    @app.post("/api/v1/forecast", response_model=ForecastResponse, tags=["Forecast"])
+    def create_forecast(payload: ForecastRequest, request: Request) -> dict[str, Any]:
+        svc = _get_service(request)
+        return svc.predict_unified(
+            product_ids=payload.product_ids,
+            target_effective_at_local=payload.target_effective_at_local,
+            brent_usd_per_barrel=payload.brent_usd_per_barrel,
+            brent_observation_date=payload.brent_observation_date,
+            usd_vnd_rate=payload.usd_vnd_rate,
+            fx_observation_date=payload.fx_observation_date,
+            model_role=payload.model_role,
+            persist_to_log=payload.persist_to_log,
+            trigger_source=payload.trigger_source,
+        )
+
+    @app.get("/api/v1/forecasts/history", tags=["Forecast"])
+    def forecast_history(
+        request: Request,
+        product_id: str | None = Query(default=None),
+        limit: int = Query(default=100, ge=1, le=1000),
+        official_tail: int = Query(default=40, ge=5, le=200),
+    ) -> dict[str, Any]:
+        return _get_service(request).get_forecast_history(
+            product_id=product_id, limit=limit, official_tail=official_tail
+        )
+
+    @app.get("/api/v1/monitoring/metrics", tags=["Monitoring"])
+    def monitoring_metrics(
+        request: Request,
+        product_id: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        return _get_service(request).get_monitoring_metrics(product_id=product_id)
+
+    @app.post("/api/v1/monitoring/reconcile", tags=["Monitoring"])
+    def reconcile_actuals(
+        request: Request,
+        payload: ReconcileRequest | None = None,
+    ) -> dict[str, Any]:
+        tol = payload.tolerance_hours if payload is not None else 48.0
+        return _get_service(request).run_reconciliation(tolerance_hours=tol)
+
+    return app
+
+
+app = create_app()

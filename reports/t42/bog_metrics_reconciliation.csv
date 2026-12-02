@@ -1,0 +1,7 @@
+scope,mode,model_name,reported_total_n,recomputed_total_n,reported_valid_n,recomputed_valid_n,reported_accuracy,recomputed_accuracy,accuracy_abs_diff,reported_brier,recomputed_brier,brier_abs_diff,reported_log_loss,recomputed_log_loss,log_loss_abs_diff,denominator_match,status
+official,expanding,bog_logistic_regression,516,516,275,275,1.0,1.0,0.0,0.0,0.0,0.0,0.0028,0.0028,0.0,True,MATCH
+official,expanding,historical_frequency,516,516,275,275,0.5091,0.5091,0.0,0.229,0.229,0.0,0.6481,0.6481,0.0,True,MATCH
+official,rolling,bog_logistic_regression,516,516,275,275,0.9964,0.9964,0.0,0.0011,0.0011,0.0,0.0066,0.0066,0.0,True,MATCH
+official,rolling,historical_frequency,516,516,275,275,1.0,1.0,0.0,0.0176,0.0176,0.0,0.1064,0.1064,0.0,True,MATCH
+supplementary_historical,historical_expanding,bog_logistic_regression,380,380,141,141,0.8085,0.8085,0.0,0.1638,0.1638,0.0,0.6996,0.6996,0.0,True,MATCH
+supplementary_historical,historical_expanding,historical_frequency,380,380,141,141,0.6099,0.6099,0.0,0.2645,0.2645,0.0,0.7259,0.7259,0.0,True,MATCH

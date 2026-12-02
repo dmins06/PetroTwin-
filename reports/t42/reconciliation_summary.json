@@ -1,0 +1,39 @@
+{
+  "schema_version": "petrotwin-t42-reconciliation-v1",
+  "reconciled_at_utc": "2026-12-02T10:42:09.752120+00:00",
+  "tolerance": 0.0001,
+  "overall_status": "PASS",
+  "integrity_checks": {
+    "row_count": 6192,
+    "unique_horizons": [
+      1
+    ],
+    "horizon_ok": true,
+    "max_effective_at_local": "2025-12-31 15:00:00+07:00",
+    "locked_test_cutoff": "2026-01-01 00:00:00+07:00",
+    "cutoff_violations": 0,
+    "cutoff_ok": true,
+    "origin_causality_violations": 0,
+    "origin_causality_ok": true
+  },
+  "price_reconciliation": {
+    "total_rows_checked": 24,
+    "matched_rows": 24,
+    "mismatched_rows": 0,
+    "max_mae_diff": 0.0,
+    "max_rmse_diff": 0.0,
+    "max_mape_diff": 0.0
+  },
+  "bog_reconciliation": {
+    "total_rows_checked": 6,
+    "matched_rows": 6,
+    "mismatched_rows": 0,
+    "max_brier_diff": 0.0,
+    "max_log_loss_diff": 0.0
+  },
+  "artifacts": {
+    "price_metrics_reconciliation_csv": "reports/t42/price_metrics_reconciliation.csv",
+    "bog_metrics_reconciliation_csv": "reports/t42/bog_metrics_reconciliation.csv",
+    "reconciliation_summary_json": "reports/t42/reconciliation_summary.json"
+  }
+}
