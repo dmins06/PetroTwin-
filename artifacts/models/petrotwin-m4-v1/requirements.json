@@ -1,0 +1,16 @@
+{
+  "machine": "x86_64",
+  "packages": {
+    "PyYAML": "6.0.3",
+    "joblib": "1.5.3",
+    "numpy": "2.5.1",
+    "pandas": "3.0.3",
+    "scikit-learn": "1.9.0",
+    "shap": "0.54.1",
+    "statsmodels": "0.15.0",
+    "xgboost": "3.4.1"
+  },
+  "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.42",
+  "python_implementation": "CPython",
+  "python_version": "3.13.15"
+}

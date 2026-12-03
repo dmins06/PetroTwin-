@@ -147,6 +147,36 @@ class ModelPackageRegistry:
         digest = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
         return manifest, digest
 
+    def _to_portable_package_dir(self, pkg_path: Path) -> str:
+        """Store repository-relative POSIX paths when inside the workspace; preserve external paths."""
+        if not pkg_path.is_absolute():
+            return pkg_path.as_posix()
+        resolved_pkg = pkg_path.resolve()
+        candidates = [Path.cwd().resolve()]
+        if len(self.registry_path.resolve().parents) >= 3:
+            candidates.append(self.registry_path.resolve().parents[2])
+        for base in candidates:
+            try:
+                rel = resolved_pkg.relative_to(base)
+                return rel.as_posix()
+            except ValueError:
+                continue
+        return pkg_path.as_posix()
+
+    def _resolve_package_dir(self, package_dir: str | Path) -> Path:
+        """Resolve a stored package_dir relative to workspace root or registry root."""
+        p = Path(package_dir)
+        if p.is_absolute():
+            return p
+        cwd_candidate = Path.cwd() / p
+        if (cwd_candidate / "manifest.json").exists():
+            return cwd_candidate
+        if len(self.registry_path.resolve().parents) >= 3:
+            repo_candidate = self.registry_path.resolve().parents[2] / p
+            if (repo_candidate / "manifest.json").exists():
+                return repo_candidate
+        return cwd_candidate
+
     def register_and_promote(
         self,
         package_dir: str | Path,
@@ -177,7 +207,7 @@ class ModelPackageRegistry:
         entry = RegistryEntry(
             package_id=str(manifest["package_id"]),
             package_version=str(manifest["package_version"]),
-            package_dir=pkg_path.as_posix(),
+            package_dir=self._to_portable_package_dir(pkg_path),
             dataset_run_id=dataset_run_id,
             manifest_sha256=digest,
             promoted_at_utc=_utc_now_iso(),
@@ -218,7 +248,7 @@ class ModelPackageRegistry:
         if previous is None:
             raise RuntimeError("No previous model package available for rollback.")
 
-        prev_dir = Path(previous["package_dir"])
+        prev_dir = self._resolve_package_dir(previous["package_dir"])
         if not (prev_dir / "manifest.json").exists():
             raise FileNotFoundError(
                 f"Previous package directory missing manifest.json: {prev_dir}"

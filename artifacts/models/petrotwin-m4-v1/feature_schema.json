@@ -1,0 +1,257 @@
+{
+  "availability_policy": "historical_prior_day_proxy",
+  "forecast_origin_policy": "effective_at_minus_1_second",
+  "fx_max_age_days": 7,
+  "models": {
+    "backup": {
+      "family": "xgboost",
+      "input_columns": [
+        "product_id",
+        "effective_at_local",
+        "brent_usd_per_barrel",
+        "usd_vnd_rate",
+        "brent_observation_date",
+        "fx_observation_date"
+      ],
+      "known_products": [
+        "diesel_0001s_v",
+        "diesel_0005s_iv",
+        "diesel_005s_ii",
+        "fuel_oil_35s",
+        "gasoline_e10_ron95_iii",
+        "gasoline_e5_ron92_ii",
+        "gasoline_ron95_iii",
+        "gasoline_ron95_iv",
+        "kerosene_ko"
+      ],
+      "name": "xgboost_tuned",
+      "numeric_features": [
+        "brent_vnd_implied",
+        "brent_vnd_per_liter_proxy",
+        "price_value_lag_1",
+        "price_value_lag_2",
+        "price_value_lag_3",
+        "price_value_lag_5",
+        "price_value_rolling_mean_3",
+        "price_value_rolling_std_3",
+        "price_value_rolling_mean_5",
+        "price_value_rolling_std_5",
+        "price_value_rolling_mean_7",
+        "price_value_rolling_std_7",
+        "brent_usd_per_barrel_lag_1",
+        "brent_usd_per_barrel_lag_2",
+        "brent_usd_per_barrel_lag_3",
+        "brent_usd_per_barrel_lag_5",
+        "brent_usd_per_barrel_rolling_mean_3",
+        "brent_usd_per_barrel_rolling_std_3",
+        "brent_usd_per_barrel_rolling_mean_5",
+        "brent_usd_per_barrel_rolling_std_5",
+        "brent_usd_per_barrel_rolling_mean_7",
+        "brent_usd_per_barrel_rolling_std_7",
+        "usd_vnd_rate_lag_1",
+        "usd_vnd_rate_lag_2",
+        "usd_vnd_rate_lag_3",
+        "usd_vnd_rate_lag_5",
+        "usd_vnd_rate_rolling_mean_3",
+        "usd_vnd_rate_rolling_std_3",
+        "usd_vnd_rate_rolling_mean_5",
+        "usd_vnd_rate_rolling_std_5",
+        "usd_vnd_rate_rolling_mean_7",
+        "usd_vnd_rate_rolling_std_7",
+        "brent_usd_per_barrel",
+        "usd_vnd_rate"
+      ],
+      "transformed_feature_names": [
+        "brent_vnd_implied",
+        "brent_vnd_per_liter_proxy",
+        "price_value_lag_1",
+        "price_value_lag_2",
+        "price_value_lag_3",
+        "price_value_lag_5",
+        "price_value_rolling_mean_3",
+        "price_value_rolling_std_3",
+        "price_value_rolling_mean_5",
+        "price_value_rolling_std_5",
+        "price_value_rolling_mean_7",
+        "price_value_rolling_std_7",
+        "brent_usd_per_barrel_lag_1",
+        "brent_usd_per_barrel_lag_2",
+        "brent_usd_per_barrel_lag_3",
+        "brent_usd_per_barrel_lag_5",
+        "brent_usd_per_barrel_rolling_mean_3",
+        "brent_usd_per_barrel_rolling_std_3",
+        "brent_usd_per_barrel_rolling_mean_5",
+        "brent_usd_per_barrel_rolling_std_5",
+        "brent_usd_per_barrel_rolling_mean_7",
+        "brent_usd_per_barrel_rolling_std_7",
+        "usd_vnd_rate_lag_1",
+        "usd_vnd_rate_lag_2",
+        "usd_vnd_rate_lag_3",
+        "usd_vnd_rate_lag_5",
+        "usd_vnd_rate_rolling_mean_3",
+        "usd_vnd_rate_rolling_std_3",
+        "usd_vnd_rate_rolling_mean_5",
+        "usd_vnd_rate_rolling_std_5",
+        "usd_vnd_rate_rolling_mean_7",
+        "usd_vnd_rate_rolling_std_7",
+        "brent_usd_per_barrel",
+        "usd_vnd_rate",
+        "product_id_diesel_0001s_v",
+        "product_id_diesel_0005s_iv",
+        "product_id_diesel_005s_ii",
+        "product_id_fuel_oil_35s",
+        "product_id_gasoline_e10_ron95_iii",
+        "product_id_gasoline_e5_ron92_ii",
+        "product_id_gasoline_ron95_iii",
+        "product_id_gasoline_ron95_iv",
+        "product_id_kerosene_ko"
+      ],
+      "version": "xgboost-t31-tuned-v1"
+    },
+    "bog_probability": {
+      "calibration_verified": false,
+      "categorical_columns": [
+        "product_id"
+      ],
+      "input_type": "engineered_features",
+      "name": "bog_logistic_regression",
+      "numeric_columns": [
+        "brent_usd_per_barrel",
+        "usd_vnd_rate",
+        "price_value_lag_1",
+        "price_value_lag_2",
+        "price_value_lag_3",
+        "price_value_rolling_mean_3",
+        "price_value_rolling_std_3",
+        "price_change_value_lag_1",
+        "price_increase_zscore_lag_1",
+        "price_increase_positive_lag_1",
+        "brent_usd_per_barrel_lag_1",
+        "brent_pct_change_since_previous_event",
+        "usd_vnd_rate_lag_1",
+        "fx_pct_change_since_previous_event",
+        "bog_amount_lag_1",
+        "bog_class_lag_1",
+        "bog_no_action_count_3",
+        "bog_spend_count_3",
+        "bog_known_count_3",
+        "bog_last_known_amount"
+      ],
+      "probability_outputs": [
+        "p_no_spend",
+        "p_spend"
+      ],
+      "raw_input_pipeline_included": false,
+      "required_feature_columns": [
+        "brent_usd_per_barrel",
+        "usd_vnd_rate",
+        "price_value_lag_1",
+        "price_value_lag_2",
+        "price_value_lag_3",
+        "price_value_rolling_mean_3",
+        "price_value_rolling_std_3",
+        "price_change_value_lag_1",
+        "price_increase_zscore_lag_1",
+        "price_increase_positive_lag_1",
+        "brent_usd_per_barrel_lag_1",
+        "brent_pct_change_since_previous_event",
+        "usd_vnd_rate_lag_1",
+        "fx_pct_change_since_previous_event",
+        "bog_amount_lag_1",
+        "bog_class_lag_1",
+        "bog_no_action_count_3",
+        "bog_spend_count_3",
+        "bog_known_count_3",
+        "bog_last_known_amount",
+        "product_id"
+      ],
+      "required_metadata_columns": [
+        "product_id",
+        "effective_at_local",
+        "forecast_origin_local"
+      ],
+      "supported_classes": [
+        "NO_SPEND",
+        "SPEND"
+      ],
+      "version": "bog-logistic-regression-v1"
+    },
+    "bog_scenario": {
+      "causal_interpretation": false,
+      "pre_bog_formula_verified": false,
+      "price_reference": "post_adjustment_retail_forecast",
+      "required_input_columns": [
+        "product_id",
+        "effective_at_local",
+        "forecast_origin_local",
+        "unit_code",
+        "y_pred",
+        "p_spend"
+      ]
+    },
+    "primary": {
+      "exogenous_columns": [
+        "brent_usd_per_barrel",
+        "usd_vnd_rate"
+      ],
+      "family": "sarimax",
+      "fitted_products": [
+        "diesel_0001s_v",
+        "diesel_005s_ii",
+        "gasoline_e5_ron92_ii",
+        "gasoline_ron95_iii",
+        "kerosene_ko"
+      ],
+      "input_columns": [
+        "product_id",
+        "effective_at_local",
+        "brent_usd_per_barrel",
+        "usd_vnd_rate",
+        "brent_observation_date",
+        "fx_observation_date"
+      ],
+      "name": "sarimax_tuned",
+      "version": "sarimax-t31-tuned-v1"
+    }
+  },
+  "package_id": "petrotwin-m4-v1",
+  "point_in_time_verified": false,
+  "price_forecast": {
+    "automatic_history_update": false,
+    "forbidden_prediction_inputs": [
+      "price_value",
+      "price_change_value",
+      "stabilization_fund_subsidy",
+      "stabilization_fund_subsidy_amount",
+      "y_true",
+      "y_pred"
+    ],
+    "missing_market_values_allowed": true,
+    "one_event_per_request": true,
+    "optional_metadata_columns": [
+      "unit_code"
+    ],
+    "required_input_columns": [
+      "product_id",
+      "effective_at_local",
+      "brent_usd_per_barrel",
+      "usd_vnd_rate",
+      "brent_observation_date",
+      "fx_observation_date"
+    ],
+    "unique_product_per_event": true
+  },
+  "safety": {
+    "final_test_locked": true,
+    "independent_test_evaluated": false,
+    "production_ready": false
+  },
+  "schema_version": "petrotwin-feature-schema-v1",
+  "target": {
+    "column": "price_value",
+    "definition": "Official post-adjustment retail fuel price",
+    "horizon": 1,
+    "unit_column": "unit_code"
+  },
+  "timezone": "Asia/Ho_Chi_Minh"
+}

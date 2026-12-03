@@ -2,7 +2,7 @@ services:
   - type: web
     name: petrotwin-api
     runtime: python
-    plan: standard
+    plan: free
     autoDeploy: false
     healthCheckPath: /health
     buildCommand: pip install --upgrade pip && pip install -e ".[api,models,mysql]"

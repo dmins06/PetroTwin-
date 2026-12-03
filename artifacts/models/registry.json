@@ -1,0 +1,28 @@
+{
+  "schema_version": "petrotwin-model-registry-v1",
+  "active": {
+    "package_id": "petrotwin-m4-v1",
+    "package_version": "1.0.0",
+    "package_dir": "artifacts/models/petrotwin-m4-v1",
+    "dataset_run_id": "28b22922e761cb08a8d8",
+    "manifest_sha256": "a616168dc4461888742523b0a5432e14cee28e2c0de4a7b628d2c7b1ecfc1f7b",
+    "promoted_at_utc": "2026-12-03T08:53:25.617349+00:00",
+    "notes": "Auto-registered default verified T35 package."
+  },
+  "previous": null,
+  "history": [
+    {
+      "action": "promote",
+      "timestamp_utc": "2026-12-03T08:53:25.617349+00:00",
+      "entry": {
+        "package_id": "petrotwin-m4-v1",
+        "package_version": "1.0.0",
+        "package_dir": "artifacts/models/petrotwin-m4-v1",
+        "dataset_run_id": "28b22922e761cb08a8d8",
+        "manifest_sha256": "a616168dc4461888742523b0a5432e14cee28e2c0de4a7b628d2c7b1ecfc1f7b",
+        "promoted_at_utc": "2026-12-03T08:53:25.617349+00:00",
+        "notes": "Auto-registered default verified T35 package."
+      }
+    }
+  ]
+}

@@ -1,0 +1,399 @@
+{
+  "artifacts": {
+    "bog_probability.joblib": {
+      "sha256": "b6e0908b530e1fe4ae0d08e93a1d494509b89bf8a945870d8915300b31122b99",
+      "size_bytes": 4434
+    },
+    "bog_scenario.joblib": {
+      "sha256": "47b05f20fa78254dd828defe7703503561dff3793b6e80bc301140f1d4b680d4",
+      "size_bytes": 1889
+    },
+    "feature_schema.json": {
+      "sha256": "9ec7484dd94016b21a74206c022ab64b0b6c1f96e5b536e6d1b8f3d191854f76",
+      "size_bytes": 7758
+    },
+    "model_card.md": {
+      "sha256": "5360edfcca2682552edb76da4f2d1554a0bfd83e50d306e5a3431b59901fb81e",
+      "size_bytes": 12217
+    },
+    "requirements.json": {
+      "sha256": "28fe5fa1ceb82078569ccd67c71b050404fb83ea138f97ca16e87a1793cb55d8",
+      "size_bytes": 372
+    },
+    "sarimax.joblib": {
+      "sha256": "967ca18be04d4cdcf82973f6153f1bd142a6f91ea533cb40538ee4a2540b17e6",
+      "size_bytes": 737726
+    },
+    "xgboost.joblib": {
+      "sha256": "c8290587fea5a9e651a3d2bebfc7ffe72720010b880d198104d83dc62e4211c6",
+      "size_bytes": 231947
+    }
+  },
+  "bog_calibration_verified": false,
+  "causal_interpretation": false,
+  "created_at_utc": "2026-12-02T09:50:05.688300+00:00",
+  "dataset": {
+    "availability_policy": "historical_prior_day_proxy",
+    "provenance": {
+      "available_at_present": false,
+      "dataset_run_id": "28b22922e761cb08a8d8",
+      "development_end": "2025-12-31 15:00:00+07:00",
+      "development_rows": 1148,
+      "development_start": "2018-08-22 00:00:00+07:00",
+      "market_missing_after_alignment": {
+        "brent": 6,
+        "fx": 15
+      },
+      "market_observed_rows": 4466,
+      "market_sha256": "df1abd0f14626053e36f700aebdbed94460ae91436302a1383ed4c67a2f47f74",
+      "market_status_counts": [
+        {
+          "count": 62,
+          "observation_status": "missing",
+          "series_id": "brent_dated_usd_bbl"
+        },
+        {
+          "count": 2066,
+          "observation_status": "observed",
+          "series_id": "brent_dated_usd_bbl"
+        },
+        {
+          "count": 2400,
+          "observation_status": "observed",
+          "series_id": "usd_vnd_sbv_reference"
+        }
+      ],
+      "panel_sha256": "5650b6abf084f4ca9c44cc2f82525918fc200cedf492d6e9aeaf5a6ee410a957"
+    },
+    "run_id": "28b22922e761cb08a8d8",
+    "training_cutoff_exclusive": "2026-01-01",
+    "training_scope": "full_development"
+  },
+  "dependencies": {
+    "machine": "x86_64",
+    "packages": {
+      "PyYAML": "6.0.3",
+      "joblib": "1.5.3",
+      "numpy": "2.5.1",
+      "pandas": "3.0.3",
+      "scikit-learn": "1.9.0",
+      "shap": "0.54.1",
+      "statsmodels": "0.15.0",
+      "xgboost": "3.4.1"
+    },
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.42",
+    "python_implementation": "CPython",
+    "python_version": "3.13.15"
+  },
+  "final_test_locked": true,
+  "forecast": {
+    "automatic_history_update": false,
+    "forecast_origin_policy": "effective_at_minus_1_second",
+    "fx_max_age_days": 7,
+    "horizon": 1,
+    "market_columns": [
+      "brent_usd_per_barrel",
+      "usd_vnd_rate"
+    ],
+    "market_date_columns": [
+      "brent_observation_date",
+      "fx_observation_date"
+    ],
+    "preserve_actual_history": true,
+    "product_column": "product_id",
+    "require_positive_predictions": true,
+    "target_column": "price_value",
+    "time_column": "effective_at_local",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "update_with_predictions": false
+  },
+  "git": {
+    "revision": "dd99727be6a80399ac4be9493012be1bf4c16976",
+    "working_tree_dirty": true
+  },
+  "independent_test_evaluated": false,
+  "inputs": {
+    "bog_config": {
+      "path": "configs/bog.yaml",
+      "sha256": "6a049b9cbe722ec919aba588775f3d4b43bd740127b2cb7c7a566c84ada7fd97",
+      "size_bytes": 3258
+    },
+    "bog_metadata": {
+      "path": "reports/t32b/metadata.json",
+      "sha256": "1dfc7b273d0eaea15968e5ddfe4cc01992cfd9d03a07f3f24ffdab7e4ded6ad2",
+      "size_bytes": 2268
+    },
+    "explainability_config": {
+      "path": "configs/explainability.yaml",
+      "sha256": "6934c768e70fef9be35eaaed41979cf426d23c4742b70696195f47c65557a3f3",
+      "size_bytes": 2200
+    },
+    "model_selection": {
+      "path": "reports/t32/selection_decision.json",
+      "sha256": "1e700e63f2f6e7e4ee2cd4c62e029675b114a4ed238470332dc3a6ad6518c94a",
+      "size_bytes": 1658
+    },
+    "package_config": {
+      "path": "configs/model_package.yaml",
+      "sha256": "9c1e47998483585e7b841821ec5f601d5e3a77245840b18029f78be251c3937b",
+      "size_bytes": 5403
+    },
+    "sarimax_config": {
+      "path": "reports/t31/sarimax_best.yaml",
+      "sha256": "1f4b3d262a7015fce0385f3cfae0f8b69cf944209821baecda95c96b676b622a",
+      "size_bytes": 1138
+    },
+    "scenario_config": {
+      "path": "configs/scenarios.yaml",
+      "sha256": "8bf05f0f78b3252589d6b4aadedf0338313bd3e31f17cdc84818d389c6412d24",
+      "size_bytes": 2248
+    },
+    "scenario_metadata": {
+      "path": "reports/t34/metadata.json",
+      "sha256": "87155577a85342eeb3944420311693b092db49a87d3e4a4a63526a560fb2bd51",
+      "size_bytes": 4830
+    },
+    "selection_metadata": {
+      "path": "reports/t32/metadata.json",
+      "sha256": "a5d7b6c7eea661ba5a943844c52c6c62379d227f9af40ecc2502a657feabc79d",
+      "size_bytes": 1289
+    },
+    "shap_metadata": {
+      "path": "reports/t33/metadata.json",
+      "sha256": "0f1dd58fda475486f96c935fac6d2dca1c3b88a4992c3393525b6244f02f17de",
+      "size_bytes": 3575
+    },
+    "tuning_metadata": {
+      "path": "reports/t31/metadata.json",
+      "sha256": "d60ab4815215c01f54858c8aa8d72612d56b57a4e4351bcb692e013f07295b03",
+      "size_bytes": 1775
+    },
+    "validation_config": {
+      "path": "configs/validation.yaml",
+      "sha256": "dfaf93338e69e98b32c4835e004be0cddee3089ed27c959a0aeaa1ff9cfe4010",
+      "size_bytes": 8398
+    },
+    "xgboost_config": {
+      "path": "reports/t31/xgboost_best.yaml",
+      "sha256": "a0bc288183d49fd970be86a5f933524ac48efd670f3698a8eba98af47fc67726",
+      "size_bytes": 1405
+    }
+  },
+  "limitations": [
+    "Model package is a development-stage candidate.",
+    "Model selection remains pending team review.",
+    "Independent final test remains locked.",
+    "Historical point-in-time availability is not verified.",
+    "Historical forecast origins use an effective-time proxy.",
+    "Validation metrics are inherited from previous benchmarks.",
+    "BOG probability calibration is not independently verified.",
+    "BOG spending scenarios use illustrative assumptions.",
+    "SHAP and what-if results do not establish causal effects.",
+    "Serialized artifacts require compatible runtime dependencies.",
+    "Joblib artifacts must only be loaded from trusted sources.",
+    "Continuous forecasting integration requires further review.",
+    "Production readiness has not been established."
+  ],
+  "models": {
+    "backup": {
+      "artifact": "xgboost.joblib",
+      "feature_count": 43,
+      "is_fitted": true,
+      "known_products": [
+        "diesel_0001s_v",
+        "diesel_0005s_iv",
+        "diesel_005s_ii",
+        "fuel_oil_35s",
+        "gasoline_e10_ron95_iii",
+        "gasoline_e5_ron92_ii",
+        "gasoline_ron95_iii",
+        "gasoline_ron95_iv",
+        "kerosene_ko"
+      ],
+      "model_family": "xgboost",
+      "model_name": "xgboost_tuned",
+      "model_version": "xgboost-t31-tuned-v1"
+    },
+    "bog_probability": {
+      "artifact": "bog_probability.joblib",
+      "calibration_verified": false,
+      "class_counts": {
+        "NO_SPEND": 349,
+        "SPEND": 111
+      },
+      "fallback_reason": null,
+      "feature_count": 21,
+      "is_fitted": true,
+      "labeled_n": 460,
+      "model_name": "bog_logistic_regression",
+      "model_version": "bog-logistic-regression-v1",
+      "training_end": "2025-12-31T15:00:00+07:00",
+      "training_n": 1148,
+      "unlabeled_n": 688,
+      "used_fallback": false
+    },
+    "bog_scenario": {
+      "artifact": "bog_scenario.joblib",
+      "causal_interpretation": false,
+      "is_fitted": true,
+      "model_name": "bog_scenario_median",
+      "model_version": "bog-scenario-median-v1",
+      "pre_bog_formula_verified": false,
+      "strategy": "historical_positive_median",
+      "supported_product_unit_pairs": 4,
+      "training_end": "2025-12-31T15:00:00+07:00"
+    },
+    "fallback": {
+      "model_name": "naive_persistence",
+      "separate_artifact": false,
+      "strategy": "last_observed_price"
+    },
+    "primary": {
+      "artifact": "sarimax.joblib",
+      "fit_failure_products": [
+        "diesel_0005s_iv",
+        "fuel_oil_35s",
+        "gasoline_e10_ron95_iii",
+        "gasoline_ron95_iv"
+      ],
+      "fitted_products": [
+        "diesel_0001s_v",
+        "diesel_005s_ii",
+        "gasoline_e5_ron92_ii",
+        "gasoline_ron95_iii",
+        "kerosene_ko"
+      ],
+      "history_products": [
+        "diesel_0001s_v",
+        "diesel_0005s_iv",
+        "diesel_005s_ii",
+        "fuel_oil_35s",
+        "gasoline_e10_ron95_iii",
+        "gasoline_e5_ron92_ii",
+        "gasoline_ron95_iii",
+        "gasoline_ron95_iv",
+        "kerosene_ko"
+      ],
+      "is_fitted": true,
+      "model_family": "sarimax",
+      "model_name": "sarimax_tuned",
+      "model_version": "sarimax-t31-tuned-v1"
+    }
+  },
+  "package_id": "petrotwin-m4-v1",
+  "package_status": "development_candidate",
+  "package_version": "1.0.0",
+  "point_in_time_verified": false,
+  "pre_bog_formula_verified": false,
+  "production_ready": false,
+  "schema_version": "petrotwin-model-package-v1",
+  "serialization": "joblib",
+  "team_review_completed": false,
+  "training": {
+    "final_test_locked": true,
+    "hyperparameter_tuning_performed": false,
+    "independent_test_evaluated": false,
+    "model_reselection_performed": false,
+    "product_count": 9,
+    "product_counts": {
+      "diesel_0001s_v": 68,
+      "diesel_0005s_iv": 10,
+      "diesel_005s_ii": 259,
+      "fuel_oil_35s": 1,
+      "gasoline_e10_ron95_iii": 23,
+      "gasoline_e5_ron92_ii": 259,
+      "gasoline_ron95_iii": 259,
+      "gasoline_ron95_iv": 10,
+      "kerosene_ko": 259
+    },
+    "training_end": "2025-12-31T15:00:00+07:00",
+    "training_n": 1148,
+    "training_scope": "full_development",
+    "training_start": "2018-08-22T00:00:00+07:00",
+    "units": [
+      "VND/liter"
+    ]
+  },
+  "verification": {
+    "bog_probability": {
+      "absolute_tolerance": 1e-10,
+      "max_absolute_errors": {
+        "p_no_spend": 0.0,
+        "p_spend": 0.0
+      },
+      "relative_tolerance": 0.0,
+      "rows": 4,
+      "status": "PASS"
+    },
+    "bog_scenario": {
+      "absolute_tolerance": 0.01,
+      "max_absolute_errors": {
+        "assumed_bog_amount": 0.0,
+        "no_bog_price": 0.0,
+        "reference_price": 0.0,
+        "scenario_delta": 0.0,
+        "with_bog_price": 0.0
+      },
+      "relative_tolerance": 0.0,
+      "rows": 4,
+      "status": "PASS"
+    },
+    "calibration_verified": false,
+    "event_rows": 4,
+    "event_time": "2025-12-31T18:00:00+07:00",
+    "final_test_locked": true,
+    "forbidden_input_rejection": true,
+    "history_preservation": true,
+    "independent_test_evaluated": false,
+    "input_immutability": true,
+    "market_scenarios": {
+      "backup": {
+        "causal_interpretation": false,
+        "rows": 36,
+        "scenario_count": 9,
+        "status": "PASS"
+      },
+      "primary": {
+        "causal_interpretation": false,
+        "rows": 36,
+        "scenario_count": 9,
+        "status": "PASS"
+      }
+    },
+    "point_in_time_verified": false,
+    "pre_bog_formula_verified": false,
+    "price_models": {
+      "backup": {
+        "absolute_tolerance": 0.01,
+        "max_absolute_errors": {
+          "y_pred": 0.0
+        },
+        "relative_tolerance": 0.0,
+        "rows": 4,
+        "status": "PASS"
+      },
+      "primary": {
+        "absolute_tolerance": 0.01,
+        "max_absolute_errors": {
+          "y_pred": 0.0
+        },
+        "relative_tolerance": 0.0,
+        "rows": 4,
+        "status": "PASS"
+      }
+    },
+    "production_ready": false,
+    "roundtrip_verified": true,
+    "shap": {
+      "additivity_tolerance": 0.1,
+      "causal_interpretation": false,
+      "feature_rows": 172,
+      "local_rows": 4,
+      "max_additivity_error": 0.014312744140625,
+      "status": "PASS"
+    },
+    "status": "PASS",
+    "training_end": "2025-12-31T15:00:00+07:00",
+    "verification_type": "synthetic_post_training_event"
+  }
+}

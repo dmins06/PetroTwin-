@@ -29,8 +29,13 @@ data/interim/**
 data/processed/**
 !data/processed/README.md
 artifacts/**
+!artifacts/models/
+!artifacts/models/registry.json
+!artifacts/models/petrotwin-m4-v1/
+!artifacts/models/petrotwin-m4-v1/**
 logs/**
 *.joblib
+!artifacts/models/petrotwin-m4-v1/*.joblib
 *.pkl
 *.parquet
 
