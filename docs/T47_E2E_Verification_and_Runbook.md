@@ -26,7 +26,7 @@ T14 Scheduled Collection (.github/workflows/petrotwin-update.yml)
                     ├─> XAI Q1–Q6 (TreeSHAP when <2026; explicit status="unavailable" for >=2026 without timestamp fabrication)
                     └─> T41 ForecastLogStore (SQLite / MySQL 005 hardening schema, immutable original forecast)
                           └─> Official MOIT Price Publication -> Causal, Idempotent Reconciliation -> Live MAE/RMSE (by product/horizon/model_version)
-                                └─> T42 Independent Audit + T43/T44 FastAPI (/health, /ready, /status, /api/v1/*) + T45/T46 Streamlit Dashboard
+                                └─> T42 Independent Audit + T43/T44 FastAPI (/health, /ready, /status, /api/v1/*) + T45/T46 Next.js 15 Trading Terminal
 ```
 
 ---
@@ -96,3 +96,14 @@ Before promoting or shipping changes, confirm:
 2. M3/M4 benchmark artifacts (`reports/t30`, `reports/t31`, `reports/t32`, `reports/t32b`, `reports/t34`, `reports/t35`) remain valid and `PYTHONPATH=.:src /usr/bin/python3.13 -m petrotwin.evaluation.independent_reconciliation` returns `"overall_status": "PASS"` (`0.0` max MAE/RMSE/Brier diff).
 3. `configs/mlops.yaml` enforces `auto_retrain_on_new_data: false`.
 4. All 5 E2E test functions covering 12 operational scenarios in `tests/integration/test_phase5_e2e.py` pass on `/usr/bin/python3.13` without weak or skipped assertions.
+
+---
+
+## 6. M5 Post-Deploy Sign-Off Checklist
+
+- **Owner:** M5 — Nguyễn Văn Sơn (`sonnny06`)
+- **Verified against `main` (`ea619c8`):**
+  - T40–T42 MLOps trigger, `forecast_log` hardening (`005_forecast_monitoring_hardening.sql`), and T42 independent reconciliation (`24/24` price + `6/6` BOG MATCH).
+  - T43–T44 FastAPI backend live contract (`/health`, `/ready`, `/status`, `/api/v1/forecast`, `/api/v1/forecasts/history`, `/api/v1/monitoring/metrics`).
+  - T45–T46 Official Next.js 15 Trading Terminal (`frontend/`) replacing legacy Streamlit `dashboard/`.
+  - T47 E2E verification and Render/Vercel deployment runbook aligned.
