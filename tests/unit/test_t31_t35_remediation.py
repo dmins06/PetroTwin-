@@ -11,6 +11,8 @@ import pytest
 
 from petrotwin.evaluation.model_benchmark import (
     file_sha256 as benchmark_sha256,
+)
+from petrotwin.evaluation.model_benchmark import (
     load_development_data,
 )
 from petrotwin.evaluation.splits import iter_validation_splits
@@ -28,11 +30,12 @@ from petrotwin.models.packaging.inference import PackageInference
 from petrotwin.models.packaging.loader import load_model_package
 from petrotwin.models.packaging.manifest import (
     file_sha256 as manifest_sha256,
+)
+from petrotwin.models.packaging.manifest import (
     load_config as load_package_config,
 )
 from petrotwin.models.packaging.verification import build_synthetic_bog_features
 from petrotwin.scenarios.bog_what_if import BOGWhatIfEngine
-
 
 # ---------------------------------------------------------------------------
 # Phase 1: OS-independent hashing
@@ -183,12 +186,15 @@ def test_t33_distinguishes_verified_answers_from_unresolved_q6(tmp_path: Path):
     )
     assert expl["causal_interpretation"] is False
 
-    # Strict separation between verified (Q1-Q5) and unresolved (Q6)
+    # Strict separation between original Q1-Q5 and supplementary Q6
     status = expl["specification_status"]
-    assert status["verified_count"] == 5
-    assert status["unresolved_count"] == 1
-    assert status["t33_completion_status"] == "PARTIALLY_COMPLETE_BLOCKED"
-    assert status["unresolved_questions"] == ["q6_unresolved_specification"]
+    assert status["verified_count"] == 6
+    assert status["unresolved_count"] == 0
+    assert status["q6_spec_source"] == "supplementary_specification"
+    assert status["q6_spec_doc"] == "docs/T33_Q6_Specification.md"
+    assert status["t33_completion_status"] == "DONE_WITH_SUPPLEMENTARY_Q6"
+    assert status["unresolved_questions"] == []
+    assert status["supplementary_questions"] == ["q6_reliability_and_limitations"]
 
     answers = expl["answers"]
     for verified_key in status["verified_questions"]:
@@ -196,7 +202,8 @@ def test_t33_distinguishes_verified_answers_from_unresolved_q6(tmp_path: Path):
         assert isinstance(text, str) and len(text) > 20
         assert "NOT VERIFIED" not in text
 
-    assert "NOT VERIFIED" in answers["q6_unresolved_specification"]
+    assert "q6_reliability_and_limitations" in answers
+    assert "calibration_verified=False" in answers["q6_reliability_and_limitations"]
 
     # Charts generation
     gi = pd.DataFrame(
@@ -414,7 +421,13 @@ def test_end_to_end_package_inference_bog_shap_explanation_integration():
         assert explanation["scenario_delta_vnd"] == pytest.approx(
             float(scen_row["scenario_delta"])
         )
-    assert explanation["specification_status"]["verified_count"] == 5
-    assert explanation["specification_status"]["t33_completion_status"] == (
-        "PARTIALLY_COMPLETE_BLOCKED"
+    assert explanation["specification_status"]["verified_count"] == 6
+    assert explanation["specification_status"]["unresolved_count"] == 0
+    assert (
+        explanation["specification_status"]["q6_spec_source"]
+        == "supplementary_specification"
     )
+    assert explanation["specification_status"]["t33_completion_status"] == (
+        "DONE_WITH_SUPPLEMENTARY_Q6"
+    )
+    assert "q6_reliability_and_limitations" in explanation["answers"]

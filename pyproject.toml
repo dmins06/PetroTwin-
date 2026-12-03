@@ -36,6 +36,7 @@ eda = [
 mysql = [
     "mycli>=2.3",
     "PyMySQL[rsa]>=1.1",
+    "SQLAlchemy>=2.0",
 ]
 collectors = [
     "requests>=2.31",
@@ -53,7 +54,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 
 [tool.ruff]
 line-length = 100

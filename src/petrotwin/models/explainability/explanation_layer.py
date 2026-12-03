@@ -53,43 +53,96 @@ def compute_fold_rank_stability(importance_per_fold: pd.DataFrame) -> dict[str, 
 def build_automated_explanation(
     *,
     local_row: pd.Series,
-    feature_rows: pd.DataFrame,
+    feature_rows: pd.DataFrame | None,
     bog_row: pd.Series | None = None,
     scenario_row: pd.Series | None = None,
     stability: dict[str, Any] | None = None,
+    reliability_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build associative (non-causal) explanation for one forecast event.
 
-    Answers the 5 explicitly specified categories in the task description and
-    transparently records the 6th question as unresolved/not verified when no
-    original specification document defines it.
+    Answers the 5 original categories (Q1–Q5, T20 Section 9) plus the
+    supplementary Q6 (`q6_reliability_and_limitations`, docs/T33_Q6_Specification.md).
+    When TreeSHAP is unavailable (e.g., locked >=2026 events), Q1–Q3 explicitly
+    report unavailability without fabricating SHAP values while Q4–Q6 remain grounded.
     """
-    group_totals: dict[str, float] = {
-        "brent": 0.0,
-        "exchange_rate": 0.0,
-        "domestic_price_history": 0.0,
-        "combined_market": 0.0,
-        "product_identity": 0.0,
-    }
-    top_feature_by_group: dict[str, tuple[str, float]] = {}
+    ctx = dict(reliability_context or {})
+    unit_code = str(local_row.get("unit_code") or "VND/liter")
+    unit_vi = "VND/kg" if "kg" in unit_code.lower() else "VND/lít"
 
-    for row in feature_rows.itertuples(index=False):
-        grp = str(row.feature_group)
-        sv = float(row.shap_value)
-        fname = str(row.feature_name)
-        if grp in group_totals:
-            group_totals[grp] += sv
-            prev = top_feature_by_group.get(grp)
-            if prev is None or abs(sv) > abs(prev[1]):
-                top_feature_by_group[grp] = (fname, sv)
+    has_feature_rows = feature_rows is not None and not feature_rows.empty
+    shap_available = bool(ctx.get("shap_available", has_feature_rows)) and has_feature_rows
+    shap_unavailable_reason = ctx.get("shap_unavailable_reason")
 
-    brent_total = round(group_totals["brent"] + group_totals["combined_market"], 2)
-    fx_total = round(group_totals["exchange_rate"], 2)
-    hist_total = round(group_totals["domestic_price_history"], 2)
+    if shap_available and feature_rows is not None:
+        group_totals: dict[str, float] = {
+            "brent": 0.0,
+            "exchange_rate": 0.0,
+            "domestic_price_history": 0.0,
+            "combined_market": 0.0,
+            "product_identity": 0.0,
+        }
+        top_feature_by_group: dict[str, tuple[str, float]] = {}
 
-    brent_top = top_feature_by_group.get("brent") or top_feature_by_group.get("combined_market") or ("brent_usd_per_barrel", 0.0)
-    fx_top = top_feature_by_group.get("exchange_rate", ("usd_vnd_rate", 0.0))
-    hist_top = top_feature_by_group.get("domestic_price_history", ("price_value_lag_1", 0.0))
+        for row in feature_rows.itertuples(index=False):
+            grp = str(row.feature_group)
+            sv = float(row.shap_value)
+            fname = str(row.feature_name)
+            if grp in group_totals:
+                group_totals[grp] += sv
+                prev = top_feature_by_group.get(grp)
+                if prev is None or abs(sv) > abs(prev[1]):
+                    top_feature_by_group[grp] = (fname, sv)
+
+        brent_total = round(group_totals["brent"] + group_totals["combined_market"], 2)
+        fx_total = round(group_totals["exchange_rate"], 2)
+        hist_total = round(group_totals["domestic_price_history"], 2)
+
+        brent_top = (
+            top_feature_by_group.get("brent")
+            or top_feature_by_group.get("combined_market")
+            or ("brent_usd_per_barrel", 0.0)
+        )
+        fx_top = top_feature_by_group.get("exchange_rate", ("usd_vnd_rate", 0.0))
+        hist_top = top_feature_by_group.get("domestic_price_history", ("price_value_lag_1", 0.0))
+
+        contributions_vnd: dict[str, float] = {
+            "brent_and_combined": brent_total,
+            "exchange_rate": fx_total,
+            "domestic_price_history": hist_total,
+        }
+        q1_answer = (
+            f"Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình "
+            f"{brent_total:+.2f} {unit_vi} (biến nổi bật: {brent_top[0]} = {brent_top[1]:+.2f} {unit_vi}). "
+            "Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả."
+        )
+        q2_answer = (
+            f"Nhóm tỷ giá USD/VND gắn liền với mức đóng góp mô hình {fx_total:+.2f} {unit_vi} "
+            f"(biến nổi bật: {fx_top[0]} = {fx_top[1]:+.2f} {unit_vi})."
+        )
+        q3_answer = (
+            f"Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình {hist_total:+.2f} {unit_vi} "
+            f"(biến nổi bật: {hist_top[0]} = {hist_top[1]:+.2f} {unit_vi})."
+        )
+    else:
+        reason_text = (
+            str(shap_unavailable_reason)
+            if shap_unavailable_reason
+            else "TreeSHAP cục bộ không khả dụng cho kỳ dự báo này."
+        )
+        contributions_vnd = {}
+        q1_answer = (
+            f"Đóng góp TreeSHAP cho nhóm Brent hiện không khả dụng ({reason_text}). "
+            "Hệ thống không tạo giá trị SHAP giả lập."
+        )
+        q2_answer = (
+            f"Đóng góp TreeSHAP cho nhóm tỷ giá USD/VND hiện không khả dụng ({reason_text}). "
+            "Hệ thống không tạo giá trị SHAP giả lập."
+        )
+        q3_answer = (
+            f"Đóng góp TreeSHAP cho nhóm lịch sử giá bán lẻ hiện không khả dụng ({reason_text}). "
+            "Hệ thống không tạo giá trị SHAP giả lập."
+        )
 
     if bog_row is not None and pd.notna(bog_row.get("p_spend")):
         p_spend = float(bog_row["p_spend"])
@@ -105,84 +158,164 @@ def build_automated_explanation(
             "(lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost)."
         )
 
-    if scenario_row is not None and pd.notna(scenario_row.get("with_bog_price")):
+    scen_avail = (
+        scenario_row is not None and pd.notna(scenario_row.get("with_bog_price"))
+    )
+    if scen_avail and scenario_row is not None:
         s1 = float(scenario_row["no_bog_price"])
         s2 = float(scenario_row["with_bog_price"])
         delta = float(scenario_row["scenario_delta"])
         assumed = float(scenario_row["assumed_bog_amount"])
         scenario_answer = (
-            f"Kịch bản 1 (Không chi BOG tham chiếu) = {s1:,.1f} VND/lít; "
-            f"Kịch bản 2 (Có chi BOG giả định {assumed:,.1f} VND/lít) = {s2:,.1f} VND/lít; "
-            f"chênh lệch = {delta:+,.1f} VND/lít (kịch bản minh họa có điều kiện, chưa xác minh công thức giá cơ sở)."
+            f"Kịch bản 1 (Không chi BOG tham chiếu) = {s1:,.1f} {unit_vi}; "
+            f"Kịch bản 2 (Có chi BOG giả định {assumed:,.1f} {unit_vi}) = {s2:,.1f} {unit_vi}; "
+            f"chênh lệch = {delta:+,.1f} {unit_vi} (kịch bản minh họa có điều kiện, chưa xác minh công thức giá cơ sở)."
         )
     else:
-        s1 = float(local_row["y_pred"])
+        s1 = (
+            float(local_row["y_pred"])
+            if pd.notna(local_row.get("y_pred"))
+            else None
+        )
         s2 = None
         delta = None
+        s1_text = f"{s1:,.1f} {unit_vi}" if s1 is not None else "N/A"
         scenario_answer = (
-            f"Giá dự báo tham chiếu (Không BOG) = {s1:,.1f} VND/lít; "
+            f"Giá dự báo tham chiếu (Không BOG) = {s1_text}; "
             "Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này."
         )
 
+    # Q6 (Supplementary Specification — docs/T33_Q6_Specification.md)
+    q6_parts: list[str] = []
+
+    used_fallback = ctx.get("used_fallback")
+    fallback_reason = ctx.get("fallback_reason")
+    if used_fallback is True:
+        fb_detail = f" (lý do: {fallback_reason})" if fallback_reason else ""
+        q6_parts.append(f"Chế độ mô hình giá: đang dùng fallback{fb_detail}.")
+    elif used_fallback is False:
+        q6_parts.append("Chế độ mô hình giá: dự báo trực tiếp (không dùng fallback).")
+    else:
+        q6_parts.append("Chế độ mô hình giá: không ghi nhận cờ fallback bổ sung.")
+
+    freshness = ctx.get("data_freshness") if isinstance(ctx.get("data_freshness"), dict) else {}
+    sources = freshness.get("sources") if isinstance(freshness.get("sources"), dict) else {}
+    brent_age = ctx.get("brent_age_days")
+    if brent_age is None and isinstance(sources.get("brent"), dict):
+        brent_age = sources["brent"].get("age_days")
+    fx_age = ctx.get("fx_age_days")
+    if fx_age is None and isinstance(sources.get("fx"), dict):
+        fx_age = sources["fx"].get("age_days")
+    any_stale = ctx.get("any_data_stale")
+    if any_stale is None and "any_stale" in freshness:
+        any_stale = freshness.get("any_stale")
+
+    age_bits: list[str] = []
+    if brent_age is not None:
+        age_bits.append(f"Brent trễ {float(brent_age):.1f} ngày")
+    if fx_age is not None:
+        age_bits.append(f"USD/VND trễ {float(fx_age):.1f} ngày")
+    if any_stale is True:
+        stale_flag = "cảnh báo dữ liệu đầu vào bị cũ (stale)"
+    elif any_stale is False:
+        stale_flag = "dữ liệu đầu vào nằm trong ngưỡng cập nhật"
+    else:
+        stale_flag = "chưa có cờ kiểm tra độ mới dữ liệu"
+    if age_bits:
+        q6_parts.append(f"Độ mới dữ liệu: {', '.join(age_bits)} ({stale_flag}).")
+    else:
+        q6_parts.append(f"Độ mới dữ liệu: {stale_flag}.")
+
+    scen_flag = ctx.get("scenario_with_bog_available")
+    if scen_flag is None:
+        scen_flag = scen_avail
+    if scen_flag:
+        q6_parts.append("Hỗ trợ lịch sử BOG: Kịch bản 2 (Có BOG) khả dụng dựa trên trung vị lịch sử chi quỹ dương.")
+    else:
+        q6_parts.append("Hỗ trợ lịch sử BOG: Kịch bản 2 (Có BOG) không khả dụng do thiếu lịch sử chi quỹ đủ mẫu.")
+
+    cal_verified = bool(ctx.get("calibration_verified", False))
+    q6_parts.append(
+        "Hiệu chuẩn xác suất BOG: đã kiểm chứng độc lập."
+        if cal_verified
+        else "Hiệu chuẩn xác suất BOG: chưa được kiểm chứng độc lập (calibration_verified=False, trạng thái provisional)."
+    )
+
     rho = stability.get("mean_spearman_rho") if stability else None
-    stability_note = (
-        f"Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = {rho}."
-        if rho is not None
-        else "Độ ổn định SHAP theo fold được lưu trong importance_per_fold.csv."
+    if shap_available:
+        stability_note = (
+            f"TreeSHAP khả dụng; độ ổn định xếp hạng giữa các fold expanding (Spearman trung bình) = {rho}."
+            if rho is not None
+            else "TreeSHAP khả dụng (xem độ ổn định theo fold trong importance_per_fold.csv)."
+        )
+    else:
+        reason_text = (
+            str(shap_unavailable_reason)
+            if shap_unavailable_reason
+            else "khóa kiểm thử phát triển hoặc lỗi runtime"
+        )
+        stability_note = (
+            f"TreeSHAP cục bộ không khả dụng ({reason_text}); hệ thống không tạo giá trị SHAP thay thế."
+        )
+    q6_parts.append(stability_note)
+    q6_parts.append(
+        "Giới hạn: SHAP chỉ phản ánh mức đóng góp đặc trưng trong mô hình (không phải quan hệ nhân quả), "
+        "và tóm tắt này không phải khoảng tin cậy hay độ bất định thống kê đã hiệu chuẩn."
+    )
+    q6_answer = " ".join(q6_parts)
+
+    y_pred_val = float(local_row["y_pred"]) if pd.notna(local_row.get("y_pred")) else None
+    base_val = (
+        float(local_row["base_value"])
+        if shap_available and pd.notna(local_row.get("base_value"))
+        else None
     )
 
     return {
         "product_id": str(local_row["product_id"]),
         "effective_at_local": str(local_row["effective_at_local"]),
-        "y_pred": float(local_row["y_pred"]),
-        "base_value": float(local_row["base_value"]),
+        "y_pred": y_pred_val,
+        "base_value": base_val,
         "causal_interpretation": False,
-        "contributions_vnd": {
-            "brent_and_combined": brent_total,
-            "exchange_rate": fx_total,
-            "domestic_price_history": hist_total,
-        },
+        "contributions_vnd": contributions_vnd,
         "p_spend": p_spend,
         "scenario_1_no_bog_price": s1,
         "scenario_2_with_bog_price": s2,
         "scenario_delta_vnd": delta,
         "stability_summary": stability or {},
         "specification_status": {
-            "verified_questions": [
+            "original_verified_questions": [
                 "q1_brent_impact",
                 "q2_usd_vnd_impact",
                 "q3_historical_price_impact",
                 "q4_bog_usage_reason",
                 "q5_scenario_difference",
             ],
-            "unresolved_questions": [
-                "q6_unresolved_specification",
+            "supplementary_questions": [
+                "q6_reliability_and_limitations",
             ],
-            "verified_count": 5,
-            "unresolved_count": 1,
-            "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED",
+            "verified_questions": [
+                "q1_brent_impact",
+                "q2_usd_vnd_impact",
+                "q3_historical_price_impact",
+                "q4_bog_usage_reason",
+                "q5_scenario_difference",
+                "q6_reliability_and_limitations",
+            ],
+            "unresolved_questions": [],
+            "verified_count": 6,
+            "unresolved_count": 0,
+            "q6_spec_source": "supplementary_specification",
+            "q6_spec_doc": "docs/T33_Q6_Specification.md",
+            "t33_completion_status": "DONE_WITH_SUPPLEMENTARY_Q6",
         },
         "answers": {
-            "q1_brent_impact": (
-                f"Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình "
-                f"{brent_total:+.2f} VND/lít (biến nổi bật: {brent_top[0]} = {brent_top[1]:+.2f} VND/lít). "
-                "Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả."
-            ),
-            "q2_usd_vnd_impact": (
-                f"Nhóm tỷ giá USD/VND gắn liền với mức đóng góp mô hình {fx_total:+.2f} VND/lít "
-                f"(biến nổi bật: {fx_top[0]} = {fx_top[1]:+.2f} VND/lít)."
-            ),
-            "q3_historical_price_impact": (
-                f"Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình {hist_total:+.2f} VND/lít "
-                f"(biến nổi bật: {hist_top[0]} = {hist_top[1]:+.2f} VND/lít)."
-            ),
+            "q1_brent_impact": q1_answer,
+            "q2_usd_vnd_impact": q2_answer,
+            "q3_historical_price_impact": q3_answer,
             "q4_bog_usage_reason": bog_answer,
             "q5_scenario_difference": scenario_answer,
-            "q6_unresolved_specification": (
-                "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 "
-                "(bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). "
-                f"Bổ sung ghi chú kiểm soát: {stability_note}"
-            ),
+            "q6_reliability_and_limitations": q6_answer,
         },
     }
 
