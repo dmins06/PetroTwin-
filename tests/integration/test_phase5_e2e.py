@@ -7,14 +7,12 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import create_app
 from backend.app.service import PetroTwinForecastService
-from dashboard.api_client import PetroTwinAPIClient
 from petrotwin.collectors.locks import file_lock
 from petrotwin.monitoring import trigger_cli
 from petrotwin.monitoring.mlops import ModelPackageRegistry
@@ -157,36 +155,23 @@ def test_e2e_health_ready_status_and_four_default_products(isolated_client: Test
     assert p["latest_market"]["brent_usd_per_barrel"] > 0
 
 
-def test_e2e_unified_forecast_four_target_products_and_dashboard_client(
+def test_e2e_unified_forecast_four_target_products_and_api_contract(
     isolated_env: tuple[Path, Path, PetroTwinForecastService, TestClient],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _, _, _, client = isolated_env
 
-    # Route PetroTwinAPIClient through FastAPI TestClient to test real T46 <-> T44 HTTP contract
-    class _TestClientAdapter:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
+    ready_resp = client.get("/ready")
+    assert ready_resp.status_code == 200
+    assert ready_resp.json()["ready"] is True
 
-        def __enter__(self):
-            return self
+    prod_resp = client.get("/api/v1/products")
+    assert prod_resp.status_code == 200
+    assert prod_resp.json()["default_products"] == TARGET_FOUR_PRODUCTS
 
-        def __exit__(self, *args: object) -> bool:
-            return False
-
-        def request(self, method: str, url: str, **kwargs: Any):
-            path = url.replace("http://127.0.0.1:8000", "")
-            return client.request(method, path, **kwargs)
-
-    monkeypatch.setattr(httpx, "Client", _TestClientAdapter)
-    api = PetroTwinAPIClient(base_url="http://127.0.0.1:8000", sleep_fn=lambda _: None)
-
-    assert api.get_ready()["ready"] is True
-    assert api.get_products()["default_products"] == TARGET_FOUR_PRODUCTS
-
-    # Run inference via API client for all 4 target default products
-    body = api.create_forecast(
-        {
+    # Run inference via FastAPI contract for all 4 target default products
+    fc_resp = client.post(
+        "/api/v1/forecast",
+        json={
             "product_ids": TARGET_FOUR_PRODUCTS,
             "target_effective_at_local": "2026-01-08T15:00:00+07:00",
             "brent_usd_per_barrel": 76.5,
@@ -196,8 +181,10 @@ def test_e2e_unified_forecast_four_target_products_and_dashboard_client(
             "model_role": "primary",
             "persist_to_log": True,
             "trigger_source": "e2e_test",
-        }
+        },
     )
+    assert fc_resp.status_code == 200
+    body = fc_resp.json()
     assert body["timezone"] == "Asia/Ho_Chi_Minh"
     assert body["currency"] == "VND"
     assert body["dataset_run_id"] == "28b22922e761cb08a8d8"
@@ -217,16 +204,21 @@ def test_e2e_unified_forecast_four_target_products_and_dashboard_client(
         assert expl["specification_status"]["t33_completion_status"] == "DONE_WITH_SUPPLEMENTARY_Q6"
         assert "NOT VERIFIED" not in expl["answers"]["q6_reliability_and_limitations"]
 
-    hist = api.get_forecast_history(product_id="gasoline_e5_ron92_ii")
+    hist_resp = client.get("/api/v1/forecasts/history", params={"product_id": "gasoline_e5_ron92_ii"})
+    assert hist_resp.status_code == 200
+    hist = hist_resp.json()
     assert len(hist["continuous_forecasts"]) == 1
     assert len(hist["official_actuals"]) > 0
 
-    mon = api.get_monitoring_metrics()
+    mon_resp = client.get("/api/v1/monitoring/metrics")
+    assert mon_resp.status_code == 200
+    mon = mon_resp.json()
     assert mon["live_monitoring"]["counts"]["total"] == 4
     assert mon["independent_audit_t42"]["summary"]["overall_status"] == "PASS"
 
-    rec_hist = api.get_reconciliation_history()
-    assert rec_hist["count"] == 0
+    rec_resp = client.get("/api/v1/monitoring/reconciliation/history")
+    assert rec_resp.status_code == 200
+    assert rec_resp.json()["count"] == 0
 
 
 def test_e2e_t47_trigger_matrix_dedup_concurrency_and_retry(

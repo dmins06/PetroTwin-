@@ -8,7 +8,7 @@
 | Branch | `son-branch` |
 | Model Package | `artifacts/models/petrotwin-m4-v1` (`v1.0.0`, `roundtrip_verified = True`, `final_test_locked = True`, `production_ready = False`) |
 | Default Target Products | `gasoline_e10_ron95_iii`, `gasoline_e5_ron92_ii`, `diesel_0001s_v`, `diesel_005s_ii` |
-| Test Suites | `tests/integration/test_phase5_e2e.py`, `tests/unit/test_phase5_mlops_monitoring.py`, `tests/unit/test_t40_mlops_trigger.py`, `tests/unit/test_t41_forecast_monitoring_hardening.py`, `tests/unit/test_t42_independent_reconciliation.py`, `tests/unit/test_backend_xai_integrity.py`, `tests/unit/test_dashboard_client.py` |
+| Test Suites | `tests/integration/test_phase5_e2e.py`, `tests/unit/test_phase5_mlops_monitoring.py`, `tests/unit/test_t40_mlops_trigger.py`, `tests/unit/test_t41_forecast_monitoring_hardening.py`, `tests/unit/test_t42_independent_reconciliation.py`, `tests/unit/test_backend_xai_integrity.py`, `tests/unit/test_bog_decision_logic.py`, `frontend/src/lib/api.test.ts` |
 
 ---
 
@@ -47,25 +47,27 @@ PYTHONPATH=.:src /usr/bin/python3.13 -m petrotwin.evaluation.independent_reconci
   - `PETROTWIN_DISPATCH_TOKEN` (repository dispatch + `state/detector` updates).
 - **Local / Service Runtime Env Vars**:
   - `PETROTWIN_MLOPS_CONFIG` (defaults to `configs/mlops.yaml`).
-  - `PETROTWIN_API_URL` (used by Streamlit dashboard; defaults to `http://127.0.0.1:8000`).
+  - `NEXT_PUBLIC_API_BASE_URL` (used by official Next.js frontend; e.g. `http://127.0.0.1:8000` locally or Render URL in production).
   - `PETROTWIN_LOCK_DIR` (optional override for `petrotwin.collectors.locks` directory; defaults to `logs/locks/`).
 
 ### 3.3 Database Migrations (MySQL & SQLite)
 - **MySQL**: Apply additive migrations in chronological order (`001_initial_schema.sql` .. `004_forecast_monitoring.sql` → `005_forecast_monitoring_hardening.sql`). Migration `005` adds `latest_domestic_effective_at_local`, `input_snapshot_json`, `execution_duration_ms`, `trigger_fingerprint`, `error_metadata_json`, and creates `pipeline_execution_log` without modifying or deleting historical rows. *(Note: On MySQL 8.0, `ALTER TABLE ... ADD COLUMN` is not re-runnable idempotently without a migration tracker and commits DDL implicitly; apply once in staging.)*
 - **SQLite**: `ForecastLogStore` (`src/petrotwin/monitoring/forecast_log.py`) automatically runs non-destructive `PRAGMA table_info(forecast_log)` checks and additive `ALTER TABLE` upgrades at startup while preserving existing rows.
 
-### 3.4 Starting FastAPI & Streamlit
+### 3.4 Starting FastAPI & Official Next.js Frontend
 1. **Backend (T44)**:
    ```bash
    PYTHONPATH=.:src /usr/bin/python3.13 -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
    ```
    - Liveness: `GET /health`
-   - Readiness: `GET /ready` (returns `HTTP 200` only when `petrotwin-m4-v1` passes hash & dependency verification; returns `HTTP 503` otherwise)
+   - Readiness: `GET /ready` (returns `HTTP 200` only when `petrotwin-m4-v1` passes hash & dependency verification and DB ping succeeds; returns `HTTP 503` otherwise)
    - Full monitoring: `GET /status`, `GET /api/v1/monitoring/metrics`, `GET /api/v1/monitoring/reconciliation/history`
-2. **Dashboard (T46)**:
+2. **Official Frontend (Next.js 15 Trading Terminal)**:
    ```bash
-   PETROTWIN_API_URL=http://127.0.0.1:8000 PYTHONPATH=.:src /usr/bin/python3.13 -m streamlit run dashboard/app.py --server.port 8501
+   cd frontend
+   NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000 npm run dev
    ```
+   *(Legacy Streamlit `dashboard/` has been retired.)*
 3. **Manual Trigger / Dry-Run / Reconciliation CLI**:
    ```bash
    PYTHONPATH=.:src /usr/bin/python3.13 -m petrotwin.monitoring.trigger_cli --dry-run

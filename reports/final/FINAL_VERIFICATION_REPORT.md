@@ -24,10 +24,12 @@
   - **Trước**: `npm audit` = **6 vulnerabilities (1 moderate, 2 high, 3 critical)**; `npm audit --omit=dev` = **3 vulnerabilities (2 high, 1 critical)**.
   - **Sau**: `npm audit` = **`found 0 vulnerabilities`**; `npm audit --omit=dev` = **`found 0 vulnerabilities`** (không dùng `npm audit fix --force`).
 
-## 3. Frontend Production Build — `PASS`
-- Lệnh: `cd frontend && npm ci && npm run build` (`Next.js 15.5.29`, `React 19.0.9`, `Tailwind CSS 3.4.19`).
-- Kết quả: `✓ Compiled successfully in 12.0s`, `✓ Linting and checking validity of types`, `✓ Generating static pages (4/4)`, First Load JS `112 kB`.
-- Live HTTP smoke (`next start -H 127.0.0.1 -p 3099`): `HTTP 200`, `HAS_PETROTWIN=True`, `9927` bytes.
+## 3. Frontend Production Build & Monochrome Trading Terminal — `PASS`
+- **Giao diện chính thức duy nhất**: Next.js `15.5.29` + React `19.0.9` + Tailwind CSS `3.4.19` Monochrome Trading Terminal (đã gỡ bỏ hoàn toàn Streamlit `dashboard/` và extra `dashboard` trong `pyproject.toml`).
+- **Logo chính thức**: Đã tích hợp nguyên bản [frontend/public/petrotwin-logo.jpg](file:///home/dmin/PetroTwin-/frontend/public/petrotwin-logo.jpg) (`34 KB`, SHA-256 `c54a07246539741a53a74cf1ffde2ef523af867ecabab5c8697e538af80b71e7`) vào [TradingSidebar.tsx](file:///home/dmin/PetroTwin-/frontend/src/components/TradingSidebar.tsx) trên nền đen `#000000`.
+- **Biểu đồ & Feature Parity**: `PriceChart.tsx` liên tục (Actual + No-BOG + With-BOG có điều kiện + vạch phân tách + bộ chọn khoảng thời gian + hover readout), `MarketCharts.tsx` (Brent USD/bbl & USD/VND), `XaiPanel.tsx` (Q1–Q6 + biểu đồ SHAP + top features), `MonitoringTables.tsx`, form override Brent/FX + `persist_to_log`, và chọn xem bản ghi `forecast_log`.
+- **Lệnh**: `cd frontend && npm run lint && npm run typecheck && npm test && npm run build`.
+- **Kết quả**: `✔ No ESLint warnings or errors`, `tsc --noEmit` 0 lỗi, Vitest `3 passed (3)`, `next build` thành công (`4/4` static pages).
 
 ## 4. TypeScript Strict Check — `PASS`
 - Lệnh: `cd frontend && npm run typecheck` (`tsc --noEmit`, `strict: true`).
@@ -41,10 +43,11 @@
 - **Vitest Unit Tests (`cd frontend && npm test`)**: **`PASS`** — `vitest v5.1.2`, `3 passed (3)` (`src/lib/api.test.ts`, `1.09s`).
 - **Playwright / Chromium Visual QA**: **`BLOCKED`** — Host không cài đặt Chromium/Playwright và chế độ single-agent không gọi browser subagent.
 
-## 7. Backend Regression Result — `PASS`
+## 7. Backend Regression & BOG Decision Logic Result — `PASS`
+- **BOG Decision Logic Fix**: Đã sửa [backend/app/service.py](file:///home/dmin/PetroTwin-/backend/app/service.py) đọc `threshold` từ `self.package.bog_probability.threshold`, dùng quyết định `predicted_spend` của mô hình BOG, và chỉ kích hoạt `scenario_with_bog.available = True` khi `SPEND` + đủ mẫu lịch sử dương. Bổ sung 5 regression test trong [tests/unit/test_bog_decision_logic.py](file:///home/dmin/PetroTwin-/tests/unit/test_bog_decision_logic.py).
 - **Runtime**: `/usr/bin/python3.13` (`Python 3.13.15`).
 - **Lệnh**: `PYTHONPATH=.:src /usr/bin/python3.13 -m pytest -q`.
-- **Kết quả**: **938 passed, 0 failed, 0 errors, 1 skipped** trong `137.04s (0:02:17)`.
+- **Kết quả**: **945 passed, 0 failed, 0 errors, 1 skipped** trong `163.26s (0:02:43)`.
 - Test duy nhất skipped: `test_live_tidb_connection_and_roundtrip` (`@pytest.mark.skipif` khi chưa có `PETROTWIN_LIVE_TIDB_TEST=1` và credentials TiDB Cloud).
 
 ## 8. T42 Independent Reconciliation — `PASS`

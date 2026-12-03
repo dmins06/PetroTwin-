@@ -51,21 +51,22 @@ def test_frontend_vercel_and_contract_integrity() -> None:
     assert "PETROTWIN_DB_PASSWORD" not in api_ts
     assert "mysql+pymysql" not in api_ts
 
+    sidebar_tsx = (fe / "src" / "components" / "TradingSidebar.tsx").read_text(encoding="utf-8")
     workspace_tsx = (fe / "src" / "components" / "PetroTwinWorkspace.tsx").read_text(encoding="utf-8")
     for section_id in (
         '"overview"',
+        '"market"',
         '"forecast"',
-        '"comparison"',
-        '"history"',
-        '"performance"',
         '"bog"',
         '"xai"',
-        '"data-quality"',
-        '"monitoring"',
+        '"history"',
         '"reconciliation"',
+        '"performance"',
+        '"monitoring"',
+        '"data-quality"',
         '"health"',
     ):
-        assert section_id in workspace_tsx
+        assert section_id in sidebar_tsx
     assert "used_fallback" in workspace_tsx
     assert "FallbackBanner" in workspace_tsx
     assert "StaleDataBanner" in workspace_tsx

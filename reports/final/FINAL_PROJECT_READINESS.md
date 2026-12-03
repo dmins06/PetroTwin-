@@ -26,18 +26,18 @@
 - **Chưa xác minh live**: Kết nối TiDB Cloud thực tế và chạy migration trên cluster thật (`BLOCKED` do thiếu credentials TiDB Cloud tại máy local).
 
 ### 4. Frontend readiness
-- **Framework**: Next.js 15 + React 19 + TypeScript strict + Tailwind CSS trong `frontend/` (cùng Streamlit `dashboard/app.py` giữ nguyên cho nội bộ).
+- **Framework**: Next.js 15.5.29 + React 19.0.9 + TypeScript strict + Tailwind CSS monochrome trading terminal trong `frontend/` — **giao diện người dùng chính thức duy nhất** (Streamlit `dashboard/` đã được gỡ bỏ hoàn toàn khỏi codebase và `pyproject.toml`).
 - **11 khu vực chức năng**: Overview, Forecast, Product Comparison, Historical Prices, Model Performance, BOG, XAI (Q1–Q6), Data Quality, Monitoring, Reconciliation, System Health.
 - **API Integration**: 100% gọi backend qua `NEXT_PUBLIC_API_BASE_URL`, zero mock data, zero DB credentials, hiển thị `FallbackBanner`, `StaleDataBanner`, loading/empty/error states. Đã đối chiếu trực tiếp với FastAPI thực tế và sửa 3 điểm lệch tên trường (`official_actuals`/`continuous_forecasts`/`price_value`, `live_monitoring`/`freshness`/`independent_audit_t42`, `forecast_log_summary`/`retrain_policy`).
 - **Build, Security & Checks (Node.js `v22.23.5` LTS, npm `10.9.9`)**: **`PASS`** — `next@15.5.29`, `react@19.0.9`, `postcss@8.5.34`, `vitest@5.1.2`; `npm audit` và `npm audit --omit=dev` = **`0 vulnerabilities`** (giảm từ 6 vulnerabilities gồm 3 critical, 2 high, 1 moderate); `npm ci` PASS, `npm run lint` (`0` lỗi), `npm run typecheck` (`0` lỗi), `npm test` (`3/3` Vitest passed), `npm run build` (`✓ Compiled successfully`, `4/4` static pages, `112 kB`), live `next start` HTTP `200`.
 - **Chưa xác minh cục bộ**: Visual QA bằng trình duyệt thực tế (`BLOCKED` vì host chưa cài Chromium/Playwright).
 
 ### 5. Testing
-- **Full Pytest (`/usr/bin/python3.13`)**: **938 passed, 0 failed, 0 errors, 1 skipped** (`137.04s`).
+- **Full Pytest (`/usr/bin/python3.13`)**: **945 passed, 0 failed, 0 errors, 1 skipped** (`163.26s`).
 - **Ruff (`.venv/bin/ruff`)**: **0 errors (`All checks passed!`)**.
 - **T42 Independent Reconciliation**: **PASS** (`6.192` OOF rows, `0.0` max diff, `0` violations).
-- **Frontend (`Node v22.23.5`, `next@15.5.29`)**: **PASS** (`npm audit` = `0 vulnerabilities`, `npm ci` PASS, `next lint` 0 lỗi, `tsc --noEmit` 0 lỗi, `vitest run` 3/3 passed, `next build` thành công, `next start` HTTP 200).
-- **Backend & Local E2E HTTP Smoke**: **PASS** (`uvicorn` + `streamlit` trả `200 OK`, `X-Request-ID`, CORS và 4 sản phẩm hợp lệ).
+- **Frontend (`Node v22.23.5`, `next@15.5.29`, Logo tích hợp)**: **PASS** (`npm audit` = `0 vulnerabilities`, `next lint` 0 lỗi, `tsc --noEmit` 0 lỗi, `vitest run` 3/3 passed, `next build` thành công, `next start` HTTP 200 cho `/` và `/petrotwin-logo.jpg`).
+- **Backend & Local E2E HTTP Smoke**: **PASS** (`uvicorn` + `next start` trả `200 OK`, BOG `NO_SPEND` tắt Kịch bản 2 đúng nghiệp vụ).
 
 ### 6. Deployment readiness
 - **Render**: [render.yaml](file:///home/dmin/PetroTwin-/render.yaml) (`PYTHON_VERSION=3.13.15`, `0.0.0.0:$PORT`, `/health`, env vars).

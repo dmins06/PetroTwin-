@@ -493,7 +493,30 @@ class PetroTwinForecastService:
                 else None
             )
 
-            with_bog_available = s_row is not None and pd.notna(s_row.get("with_bog_price"))
+            bog_model = getattr(self.package, "bog_probability", None)
+            threshold = (
+                float(getattr(bog_model, "threshold", 0.5))
+                if bog_model is not None
+                else 0.5
+            )
+            p_spend = (
+                round(float(b_row["p_spend"]), 6)
+                if b_row is not None and pd.notna(b_row.get("p_spend"))
+                else None
+            )
+            p_no_spend = round(1.0 - p_spend, 6) if p_spend is not None else None
+            if b_row is not None and pd.notna(b_row.get("predicted_spend")):
+                bog_activated = bool(int(b_row["predicted_spend"]) == 1)
+                pred_label = "SPEND" if bog_activated else "NO_SPEND"
+            elif p_spend is not None:
+                bog_activated = bool(p_spend >= threshold)
+                pred_label = "SPEND" if bog_activated else "NO_SPEND"
+            else:
+                bog_activated = False
+                pred_label = None
+
+            has_valid_scenario = s_row is not None and pd.notna(s_row.get("with_bog_price"))
+            with_bog_available = bool(bog_activated and has_valid_scenario)
             with_bog_price = (
                 round(float(s_row["with_bog_price"]), 2)
                 if with_bog_available and s_row is not None
@@ -501,25 +524,12 @@ class PetroTwinForecastService:
             )
             assumed_bog = (
                 round(float(s_row["assumed_bog_amount"]), 2)
-                if s_row is not None and pd.notna(s_row.get("assumed_bog_amount"))
+                if with_bog_available and s_row is not None and pd.notna(s_row.get("assumed_bog_amount"))
                 else None
             )
             scen_delta = (
                 round(float(s_row["scenario_delta"]), 2)
-                if s_row is not None and pd.notna(s_row.get("scenario_delta"))
-                else None
-            )
-
-            p_spend = (
-                round(float(b_row["p_spend"]), 6)
-                if b_row is not None and pd.notna(b_row.get("p_spend"))
-                else None
-            )
-            p_no_spend = round(1.0 - p_spend, 6) if p_spend is not None else None
-            threshold = 0.5
-            pred_label = (
-                ("SPEND" if p_spend >= threshold else "NO_SPEND")
-                if p_spend is not None
+                if with_bog_available and s_row is not None and pd.notna(s_row.get("scenario_delta"))
                 else None
             )
 
@@ -574,7 +584,7 @@ class PetroTwinForecastService:
                 local_row=local_row_for_expl,
                 feature_rows=f_rows if row_shap_available else None,
                 bog_row=b_row,
-                scenario_row=s_row,
+                scenario_row=s_row if with_bog_available else None,
                 stability=self._stability_summary,
                 reliability_context=reliability_ctx,
             )
@@ -703,16 +713,29 @@ class PetroTwinForecastService:
             rec = ForecastLogRecord.create(**create_kwargs)
             log_records.append(rec)
 
-            scen_note = (
-                "Illustrative conditional scenario using historical positive median BOG subsidy; "
-                "pre-BOG base price formula is not independently verified."
-                if with_bog_available
-                else (
-                    f"BOG scenario component unavailable: {bog_scen_error}"
-                    if bog_scen_error
-                    else "BOG scenario unavailable for this product due to insufficient historical spending samples."
+            if with_bog_available:
+                scen_note = (
+                    "Illustrative conditional scenario (BOG predicted SPEND) using historical positive "
+                    "median BOG subsidy; pre-BOG base price formula is not independently verified."
                 )
-            )
+            elif bog_prob_error is not None:
+                scen_note = (
+                    f"BOG probability component unavailable ({bog_prob_error}); "
+                    "Scenario 2 (With-BOG) is not activated."
+                )
+            elif not bog_activated:
+                p_txt = f"{p_spend:.4f}" if p_spend is not None else "N/A"
+                scen_note = (
+                    f"BOG probability model predicted NO_SPEND (P(SPEND)={p_txt} < threshold={threshold:.2f}); "
+                    "Scenario 2 (With-BOG) is not activated and base No-BOG forecast applies."
+                )
+            elif bog_scen_error is not None:
+                scen_note = f"BOG predicted SPEND, but BOG scenario component unavailable: {bog_scen_error}"
+            else:
+                scen_note = (
+                    "BOG predicted SPEND, but Scenario 2 (With-BOG) is unavailable for this product "
+                    "due to insufficient historical positive SPEND observations."
+                )
             bog_note = (
                 f"BOG probability component unavailable: {bog_prob_error}"
                 if bog_prob_error

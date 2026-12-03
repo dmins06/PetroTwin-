@@ -8,7 +8,7 @@
 | Owner | M5 — Nguyễn Văn Sơn |
 | Collaborators | M2, M3, M4 |
 | Dependencies | T41 (`forecast_log`), T42 (Metric audit), T43 (API contract) |
-| Implementation | `dashboard/api_client.py`, `dashboard/app.py` (T46) |
+| Implementation | `frontend/` (Next.js 15 monochrome trading terminal — sole official UI; legacy Streamlit `dashboard/` retired) |
 
 ---
 

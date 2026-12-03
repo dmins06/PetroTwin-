@@ -2,7 +2,7 @@
 
 ## 1. Tổng quan kiến trúc
 
-PetroTwin là hệ thống dự báo giá bán lẻ xăng dầu trong nước Việt Nam theo mô hình hướng sự kiện (event-driven), tách biệt rõ ràng giữa lớp thu thập dữ liệu, lớp mô hình học máy đóng gói bất biến (`petrotwin-m4-v1`), lớp giám sát MLOps (T40–T47), Backend API (FastAPI cho Render), Cơ sở dữ liệu đám mây (TiDB Cloud tương thích MySQL 8.0 + TLS), và Giao diện người dùng (Next.js cho Vercel kèm Streamlit cho kiểm thử cục bộ).
+PetroTwin là hệ thống dự báo giá bán lẻ xăng dầu trong nước Việt Nam theo mô hình hướng sự kiện (event-driven), tách biệt rõ ràng giữa lớp thu thập dữ liệu, lớp mô hình học máy đóng gói bất biến (`petrotwin-m4-v1`), lớp giám sát MLOps (T40–T47), Backend API (FastAPI cho Render), Cơ sở dữ liệu đám mây (TiDB Cloud tương thích MySQL 8.0 + TLS), và Giao diện người dùng chính thức duy nhất (Next.js 15 Trading Terminal cho Vercel; Streamlit `dashboard/` đã ngừng sử dụng).
 
 ```mermaid
 flowchart LR
@@ -49,4 +49,4 @@ flowchart LR
   - XAI: TreeSHAP phi nhân quả + lớp giải thích tự động Q1–Q6 ([T33_Q6_Specification.md](file:///home/dmin/PetroTwin-/docs/T33_Q6_Specification.md)).
 - **Database Layer (`src/petrotwin/db/`)**: Kết nối hợp nhất `PETROTWIN_DB_*` sử dụng SQLAlchemy `QueuePool` + `PyMySQL` với TLS `CERT_REQUIRED`, runner migration idempotent `001`–`005`.
 - **Backend (`backend/app/`)**: FastAPI hỗ trợ `0.0.0.0:$PORT`, cấu hình `PETROTWIN_CORS_ORIGINS`, structured logging có `X-Request-ID`, graceful shutdown đóng connection pool, không lộ traceback.
-- **Frontend (`frontend/` & `dashboard/`)**: Next.js 15 + TypeScript + Tailwind CSS (11 khu vực chức năng, 100% gọi API thật) và Streamlit (`dashboard/app.py`) phục vụ kiểm thử nội bộ.
+- **Frontend (`frontend/`)**: Next.js 15 + TypeScript + Tailwind CSS monochrome trading terminal (11 khu vực chức năng, biểu đồ liên tục Actual/No-BOG/With-BOG, biểu đồ Brent & USD/VND, 100% gọi API thật; Streamlit `dashboard/` đã gỡ bỏ).

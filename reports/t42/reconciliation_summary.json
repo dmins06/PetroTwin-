@@ -1,6 +1,6 @@
 {
   "schema_version": "petrotwin-t42-reconciliation-v1",
-  "reconciled_at_utc": "2026-12-03T09:56:27.498018+00:00",
+  "reconciled_at_utc": "2026-12-03T15:18:56.736415+00:00",
   "tolerance": 0.0001,
   "overall_status": "PASS",
   "integrity_checks": {

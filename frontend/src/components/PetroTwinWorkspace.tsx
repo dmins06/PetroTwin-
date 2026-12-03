@@ -8,13 +8,14 @@ import {
   formatShortTime,
   formatVnd,
   PRODUCT_LABELS,
-  Q_LABELS,
   TARGET_PRODUCTS,
 } from "@/lib/format";
 import type {
   ForecastHistoryResponse,
+  ForecastRequest,
   ForecastResponse,
   HealthResponse,
+  LoggedForecastRow,
   MonitoringMetricsResponse,
   ProductForecastItem,
   ProductsOverviewResponse,
@@ -22,6 +23,13 @@ import type {
   ReconciliationHistoryResponse,
   StatusResponse,
 } from "@/lib/types";
+import { MarketCharts } from "./MarketCharts";
+import { MetricCard } from "./MetricCard";
+import {
+  MLOpsMonitoringView,
+  ModelPerformanceView,
+  SystemHealthView,
+} from "./MonitoringTables";
 import { PriceChart } from "./PriceChart";
 import {
   EmptyPanel,
@@ -30,53 +38,107 @@ import {
   LoadingPanel,
   StaleDataBanner,
 } from "./StatePanels";
+import { NAV_ITEMS, type SectionId, TradingSidebar } from "./TradingSidebar";
+import { XaiPanel } from "./XaiPanel";
 
-type SectionId =
-  | "overview"
-  | "forecast"
-  | "comparison"
-  | "history"
-  | "performance"
-  | "bog"
-  | "xai"
-  | "data-quality"
-  | "monitoring"
-  | "reconciliation"
-  | "health";
-
-const NAV_ITEMS: Array<{ id: SectionId; label: string; group: string }> = [
-  { id: "overview", label: "Tổng quan", group: "Phân tích" },
-  { id: "forecast", label: "Dự báo giá", group: "Phân tích" },
-  { id: "comparison", label: "So sánh 4 mặt hàng", group: "Phân tích" },
-  { id: "history", label: "Lịch sử giá", group: "Phân tích" },
-  { id: "bog", label: "Quỹ bình ổn (BOG)", group: "Mô hình & XAI" },
-  { id: "xai", label: "Giải thích XAI (Q1–Q6)", group: "Mô hình & XAI" },
-  { id: "performance", label: "Hiệu năng mô hình", group: "Mô hình & XAI" },
-  { id: "data-quality", label: "Chất lượng dữ liệu", group: "Vận hành MLOps" },
-  { id: "monitoring", label: "Giám sát MLOps", group: "Vận hành MLOps" },
-  { id: "reconciliation", label: "Đối soát thực tế", group: "Vận hành MLOps" },
-  { id: "health", label: "Sức khỏe hệ thống", group: "Vận hành MLOps" },
-];
+function loggedRowToForecastItem(row: LoggedForecastRow): ProductForecastItem {
+  const withBogAvailable = row.scenario_with_bog !== null && Number.isFinite(row.scenario_with_bog);
+  return {
+    forecast_id: row.forecast_id,
+    product_id: row.product_id,
+    horizon: row.horizon ?? 1,
+    unit_code: row.unit_code || "VND/liter",
+    target_effective_at_local: row.target_effective_at_local,
+    latest_domestic_price: row.latest_domestic_price ?? null,
+    used_fallback: false,
+    fallback_reason: null,
+    component_status: {
+      price: "available",
+      bog_probability: row.bog_probability !== null ? "available" : "unavailable",
+      bog_scenario: withBogAvailable ? "available" : "unavailable",
+      explanation: row.explanation?.status ?? "unavailable",
+    },
+    scenario_no_bog: {
+      predicted_price: row.scenario_no_bog,
+      unit_code: row.unit_code || "VND/liter",
+      model_version: row.model_version,
+      model_role: row.model_role,
+    },
+    scenario_with_bog: {
+      available: withBogAvailable,
+      predicted_price: row.scenario_with_bog,
+      assumed_bog_amount: row.assumed_bog_amount,
+      scenario_delta: row.scenario_delta ?? null,
+      unit_code: row.unit_code || "VND/liter",
+      assumption_note: withBogAvailable
+        ? "Logged illustrative conditional BOG scenario (non-causal, not officially verified)."
+        : "With-BOG scenario was not activated or unavailable for this logged forecast.",
+    },
+    bog_probability: {
+      p_spend: row.bog_probability,
+      p_no_spend: row.bog_probability !== null ? 1 - row.bog_probability : null,
+      threshold: 0.5,
+      predicted_label: row.bog_predicted_label ?? null,
+      confidence_band: "logged",
+      calibration_verified: false,
+      provisional_note: "Logged provisional binary P(SPEND) record (calibration_verified=false).",
+    },
+    explanation: row.explanation ?? {
+      status: "unavailable",
+      unavailable_reason: "No explanation payload persisted on this historical forecast record.",
+      causal_interpretation: false,
+      explainer_model: "xgboost-t31-tuned-v1",
+      base_value: null,
+      y_pred_explained: null,
+      top_driver: null,
+      contributions_vnd: {},
+      top_features: [],
+      specification_status: {
+        original_verified_questions: [],
+        supplementary_questions: [],
+        verified_questions: [],
+        unresolved_questions: [],
+        verified_count: 0,
+        unresolved_count: 0,
+        q6_spec_source: "supplementary_specification",
+        q6_spec_doc: "docs/T33_Q6_Specification.md",
+        t33_completion_status: "DONE_WITH_SUPPLEMENTARY_Q6",
+      },
+      answers: {},
+    },
+  };
+}
 
 export function PetroTwinWorkspace() {
   const [section, setSection] = useState<SectionId>("overview");
   const [selectedProduct, setSelectedProduct] = useState<string>(TARGET_PRODUCTS[1]);
   const [modelRole, setModelRole] = useState<"primary" | "backup">("primary");
+  const [brentOverride, setBrentOverride] = useState<string>("");
+  const [fxOverride, setFxOverride] = useState<string>("");
+  const [persistToLog, setPersistToLog] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [forecasting, setForecasting] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [readyInfo, setReadyInfo] = useState<{ ok: boolean; status: number; body: ReadyResponse } | null>(null);
+  const [readyInfo, setReadyInfo] = useState<{
+    ok: boolean;
+    status: number;
+    body: ReadyResponse;
+  } | null>(null);
   const [statusData, setStatusData] = useState<StatusResponse | null>(null);
   const [productsData, setProductsData] = useState<ProductsOverviewResponse | null>(null);
   const [forecastBatch, setForecastBatch] = useState<ForecastResponse | null>(null);
+  const [selectedLoggedRow, setSelectedLoggedRow] = useState<LoggedForecastRow | null>(null);
   const [historyData, setHistoryData] = useState<ForecastHistoryResponse | null>(null);
   const [metricsData, setMetricsData] = useState<MonitoringMetricsResponse | null>(null);
-  const [reconcileHistory, setReconcileHistory] = useState<ReconciliationHistoryResponse | null>(null);
+  const [reconcileHistory, setReconcileHistory] = useState<ReconciliationHistoryResponse | null>(
+    null
+  );
 
   const loadCoreData = useCallback(async () => {
     setLoading(true);
@@ -96,11 +158,12 @@ export function PetroTwinWorkspace() {
       setProductsData(p);
       setMetricsData(m);
       setReconcileHistory(rh);
+      setLastUpdated(new Date().toISOString());
     } catch (err) {
       setErrorMsg(
         err instanceof PetroTwinApiError
           ? `${err.code} (${err.statusCode}): ${err.message}`
-          : "Không thể tải dữ liệu từ backend API."
+          : "Unable to connect to PetroTwin FastAPI backend."
       );
     } finally {
       setLoading(false);
@@ -116,30 +179,53 @@ export function PetroTwinWorkspace() {
     }
   }, []);
 
-  const runLiveForecast = useCallback(
-    async (role: "primary" | "backup" = modelRole) => {
-      setForecasting(true);
-      setErrorMsg(null);
-      try {
-        const res = await petroTwinApi.createForecast({
-          product_ids: [...TARGET_PRODUCTS],
-          model_role: role,
-          persist_to_log: false,
-          trigger_source: "vercel_frontend_interactive",
-        });
-        setForecastBatch(res);
-      } catch (err) {
-        setErrorMsg(
-          err instanceof PetroTwinApiError
-            ? `Lỗi dự báo (${err.statusCode}): ${err.message}`
-            : "Không thể tạo dự báo từ backend API."
-        );
-      } finally {
-        setForecasting(false);
+  const runLiveForecast = useCallback(async () => {
+    setForecasting(true);
+    setErrorMsg(null);
+    try {
+      const payload: ForecastRequest = {
+        product_ids: [...TARGET_PRODUCTS],
+        model_role: modelRole,
+        persist_to_log: persistToLog,
+        trigger_source: "nextjs_terminal_manual",
+      };
+      const brentNum = brentOverride.trim() ? Number(brentOverride.trim()) : null;
+      const fxNum = fxOverride.trim() ? Number(fxOverride.trim()) : null;
+      if (brentNum !== null && Number.isFinite(brentNum) && brentNum > 0) {
+        payload.brent_usd_per_barrel = brentNum;
+        payload.brent_observation_date =
+          productsData?.latest_market.brent_observation_date ?? undefined;
       }
-    },
-    [modelRole]
-  );
+      if (fxNum !== null && Number.isFinite(fxNum) && fxNum > 0) {
+        payload.usd_vnd_rate = fxNum;
+        payload.fx_observation_date =
+          productsData?.latest_market.fx_observation_date ?? undefined;
+      }
+      const res = await petroTwinApi.createForecast(payload);
+      setForecastBatch(res);
+      setSelectedLoggedRow(null);
+      setLastUpdated(res.forecasted_at_utc);
+      if (persistToLog) {
+        await loadProductHistory(selectedProduct);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof PetroTwinApiError
+          ? `Forecast error (${err.statusCode}): ${err.message}`
+          : "Forecast request failed."
+      );
+    } finally {
+      setForecasting(false);
+    }
+  }, [
+    modelRole,
+    persistToLog,
+    brentOverride,
+    fxOverride,
+    productsData,
+    selectedProduct,
+    loadProductHistory,
+  ]);
 
   const triggerReconciliation = useCallback(async () => {
     setReconciling(true);
@@ -152,11 +238,12 @@ export function PetroTwinWorkspace() {
       ]);
       setMetricsData(m);
       setReconcileHistory(rh);
+      setLastUpdated(new Date().toISOString());
     } catch (err) {
       setErrorMsg(
         err instanceof PetroTwinApiError
-          ? `Lỗi đối soát (${err.statusCode}): ${err.message}`
-          : "Không thể chạy đối soát giá thực tế."
+          ? `Reconciliation error (${err.statusCode}): ${err.message}`
+          : "Failed to run actual-vs-forecast reconciliation."
       );
     } finally {
       setReconciling(false);
@@ -169,18 +256,22 @@ export function PetroTwinWorkspace() {
 
   useEffect(() => {
     if (!loading && !errorMsg) {
+      setSelectedLoggedRow(null);
       void loadProductHistory(selectedProduct);
     }
   }, [selectedProduct, loading, errorMsg, loadProductHistory]);
 
   const activeForecast: ProductForecastItem | null = useMemo(() => {
+    if (selectedLoggedRow && selectedLoggedRow.product_id === selectedProduct) {
+      return loggedRowToForecastItem(selectedLoggedRow);
+    }
     if (!forecastBatch) return null;
     return (
       forecastBatch.forecasts.find((f) => f.product_id === selectedProduct) ??
       forecastBatch.forecasts[0] ??
       null
     );
-  }, [forecastBatch, selectedProduct]);
+  }, [forecastBatch, selectedLoggedRow, selectedProduct]);
 
   const targetProductsMeta = useMemo(() => {
     if (!productsData) return [];
@@ -188,99 +279,66 @@ export function PetroTwinWorkspace() {
     return TARGET_PRODUCTS.map((pid) => byId.get(pid)).filter(Boolean);
   }, [productsData]);
 
+  const selectedUnit =
+    productsData?.products.find((p) => p.product_id === selectedProduct)?.unit_code ?? "VND/liter";
   const freshnessSources = metricsData?.freshness?.sources ?? statusData?.freshness?.sources ?? {};
+  const anyStale = Boolean(metricsData?.freshness?.any_stale ?? health?.any_data_stale);
+  const currentNav = NAV_ITEMS.find((i) => i.id === section);
 
   return (
-    <div className="min-h-screen bg-slate-50 lg:flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-slate-950 text-slate-100 lg:flex lg:flex-col">
-        <div className="border-b border-slate-800 px-5 py-5">
-          <div className="text-xs font-semibold uppercase tracking-widest text-sky-400">
-            PetroTwin
-          </div>
-          <h1 className="mt-1 text-base font-semibold text-white">
-            Dự báo Giá Xăng Dầu VN
-          </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            SARIMAX (Primary) · XGBoost (Backup)
-          </p>
-        </div>
+    <div className="min-h-screen bg-[#050505] text-white lg:flex">
+      <TradingSidebar
+        section={section}
+        onSelect={setSection}
+        readyOk={readyInfo ? readyInfo.ok : null}
+        readyStatus={readyInfo?.status}
+        packageId={health?.package_id ?? null}
+      />
 
-        <nav aria-label="Điều hướng chính" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {["Phân tích", "Mô hình & XAI", "Vận hành MLOps"].map((group) => (
-            <div key={group}>
-              <div className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                {group}
-              </div>
-              <ul className="mt-1.5 space-y-1">
-                {NAV_ITEMS.filter((i) => i.group === group).map((item) => {
-                  const active = section === item.id;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSection(item.id)}
-                        className={`w-full rounded-lg px-3 py-2 text-left text-sm transition ${
-                          active
-                            ? "bg-sky-600 font-medium text-white"
-                            : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-
-        <div className="border-t border-slate-800 px-4 py-3 text-xs text-slate-400">
-          <div>
-            Readiness:{" "}
-            <span className={readyInfo?.ok ? "font-semibold text-emerald-400" : "font-semibold text-rose-400"}>
-              {readyInfo ? (readyInfo.ok ? "READY (200)" : `NOT READY (${readyInfo.status})`) : "..."}
-            </span>
-          </div>
-          <div className="mt-1 truncate font-mono text-[11px] text-slate-500">
-            {health?.package_id ?? "petrotwin-m4-v1"}
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <div className="flex-1">
-        {/* Mobile Header & Top Control Bar */}
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-8">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Trading Terminal Header */}
+        <header className="sticky top-0 z-20 border-b border-[#262626] bg-[#080808]/95 backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:px-6">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
-                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 lg:hidden"
+                className="border border-[#262626] bg-[#101010] px-2.5 py-1 font-mono text-[11px] uppercase text-white lg:hidden"
               >
-                {mobileMenuOpen ? "Đóng menu" : "Menu (11)"}
+                {mobileMenuOpen ? "Close" : "Menu"}
               </button>
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  {NAV_ITEMS.find((i) => i.id === section)?.label}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Múi giờ: Asia/Ho_Chi_Minh · Tiền tệ: VND · Không tự động retrain
-                </p>
+                <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                  <span>{currentNav?.group}</span>
+                  <span>/</span>
+                  <span className="text-white">{currentNav?.label}</span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#A1A1AA]">
+                  <span>
+                    DATA:{" "}
+                    <strong className={anyStale ? "text-amber-400" : "text-emerald-400"}>
+                      {anyStale ? "STALE" : "FRESH"}
+                    </strong>
+                  </span>
+                  <span>
+                    API:{" "}
+                    <strong className={readyInfo?.ok ? "text-emerald-400" : "text-red-400"}>
+                      {readyInfo ? (readyInfo.ok ? "READY" : `ERR ${readyInfo.status}`) : "..."}
+                    </strong>
+                  </span>
+                  <span className="hidden sm:inline">
+                    UPDATED: {formatShortTime(lastUpdated)} UTC
+                  </span>
+                </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="sr-only" htmlFor="product-select">
-                Chọn mặt hàng
-              </label>
               <select
-                id="product-select"
+                aria-label="Select fuel product"
                 value={selectedProduct}
                 onChange={(e) => setSelectedProduct(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
+                className="border border-[#262626] bg-[#101010] px-2.5 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
               >
                 {TARGET_PRODUCTS.map((pid) => (
                   <option key={pid} value={pid}>
@@ -290,28 +348,28 @@ export function PetroTwinWorkspace() {
               </select>
 
               <select
-                aria-label="Vai trò mô hình"
+                aria-label="Select model role"
                 value={modelRole}
                 onChange={(e) => setModelRole(e.target.value as "primary" | "backup")}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
+                className="border border-[#262626] bg-[#101010] px-2.5 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
               >
-                <option value="primary">Primary · SARIMAX</option>
-                <option value="backup">Backup · XGBoost</option>
+                <option value="primary">PRIMARY · SARIMAX</option>
+                <option value="backup">BACKUP · XGBOOST</option>
               </select>
 
               <button
                 type="button"
                 disabled={forecasting || loading}
-                onClick={() => void runLiveForecast(modelRole)}
-                className="rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-sky-700 disabled:opacity-50"
+                onClick={() => void runLiveForecast()}
+                className="border border-white bg-white px-3.5 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-black transition hover:bg-[#d4d4d8] disabled:opacity-50"
               >
-                {forecasting ? "Đang dự báo..." : "Chạy dự báo 4 mặt hàng"}
+                {forecasting ? "RUNNING..." : "RUN FORECAST"}
               </button>
             </div>
           </div>
 
           {mobileMenuOpen && (
-            <div className="grid grid-cols-2 gap-1.5 border-t border-slate-200 bg-slate-50 p-3 sm:grid-cols-3 lg:hidden">
+            <div className="grid grid-cols-2 gap-1 border-t border-[#262626] bg-[#080808] p-2.5 sm:grid-cols-3 lg:hidden">
               {NAV_ITEMS.map((item) => (
                 <button
                   key={item.id}
@@ -320,120 +378,248 @@ export function PetroTwinWorkspace() {
                     setSection(item.id);
                     setMobileMenuOpen(false);
                   }}
-                  className={`rounded-lg px-2.5 py-2 text-left text-xs font-medium ${
+                  className={`border px-2.5 py-1.5 text-left font-mono text-[11px] ${
                     section === item.id
-                      ? "bg-sky-600 text-white"
-                      : "bg-white text-slate-700 ring-1 ring-slate-200"
+                      ? "border-white bg-white font-semibold text-black"
+                      : "border-[#262626] bg-[#101010] text-[#A1A1AA]"
                   }`}
                 >
-                  {item.label}
+                  {item.code} {item.label}
                 </button>
               ))}
             </div>
           )}
         </header>
 
-        <main className="mx-auto max-w-6xl space-y-6 p-4 lg:p-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 p-4 lg:p-6">
           <StaleDataBanner sources={freshnessSources} />
-
           {errorMsg && <ErrorPanel message={errorMsg} onRetry={() => void loadCoreData()} />}
 
           {loading ? (
             <LoadingPanel />
           ) : (
             <>
-              {/* 1. OVERVIEW */}
+              {/* 01 · OVERVIEW */}
               {section === "overview" && (
-                <section className="space-y-6">
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <section className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {targetProductsMeta.map((p) =>
                       p ? (
-                        <div
+                        <MetricCard
                           key={p.product_id}
-                          className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-                        >
-                          <div className="text-xs font-medium text-slate-500">
-                            {PRODUCT_LABELS[p.product_id] ?? p.product_id}
-                          </div>
-                          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
-                            {formatVnd(p.latest_price, p.unit_code)}
-                          </div>
-                          <div className="mt-1 text-[11px] text-slate-500">
-                            Kỳ gần nhất: {formatShortTime(p.latest_effective_at_local)}
-                          </div>
-                        </div>
+                          label={PRODUCT_LABELS[p.product_id] ?? p.product_id}
+                          value={formatVnd(p.latest_price, p.unit_code)}
+                          sublabel={`Latest: ${formatShortTime(p.latest_effective_at_local).slice(0, 10)}`}
+                          badge={p.product_id === selectedProduct ? "ACTIVE" : undefined}
+                        />
                       ) : null
                     )}
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        Dữ liệu thị trường quốc tế mới nhất
-                      </h3>
-                      <dl className="mt-3 grid grid-cols-2 gap-4 text-sm">
-                        <div>
-                          <dt className="text-xs text-slate-500">Brent Crude (EIA/FRED)</dt>
-                          <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums">
-                            {productsData?.latest_market.brent_usd_per_barrel ?? "—"} USD/bbl
-                          </dd>
-                          <dd className="text-xs text-slate-500">
-                            Ngày: {productsData?.latest_market.brent_observation_date ?? "—"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-xs text-slate-500">USD/VND (SBV · Algolab)</dt>
-                          <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums">
-                            {productsData?.latest_market.usd_vnd_rate?.toLocaleString("vi-VN") ?? "—"} VND
-                          </dd>
-                          <dd className="text-xs text-slate-500">
-                            Ngày: {productsData?.latest_market.fx_observation_date ?? "—"}
-                          </dd>
-                        </div>
-                      </dl>
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        Trạng thái gói mô hình & Quản trị
-                      </h3>
-                      <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
-                        <li>
-                          Gói mô hình:{" "}
-                          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">
-                            {health?.package_id ?? "—"} ({health?.package_version ?? "—"})
-                          </code>
-                        </li>
-                        <li>Primary: {health?.primary_model_version ?? "—"}</li>
-                        <li>Backup: {health?.backup_model_version ?? "—"}</li>
-                        <li>Dataset Run ID: {health?.dataset_run_id ?? "—"}</li>
-                        <li>Auto Retrain Policy: Disabled (`auto_retrain_on_new_data: false`)</li>
-                      </ul>
-                    </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <MetricCard
+                      label="Brent Crude (EIA/FRED)"
+                      value={`${productsData?.latest_market.brent_usd_per_barrel ?? "—"} USD/bbl`}
+                      sublabel={`Obs: ${productsData?.latest_market.brent_observation_date ?? "—"}`}
+                    />
+                    <MetricCard
+                      label="USD / VND (SBV · Algolab)"
+                      value={`${productsData?.latest_market.usd_vnd_rate?.toLocaleString("vi-VN") ?? "—"} VND`}
+                      sublabel={`Obs: ${productsData?.latest_market.fx_observation_date ?? "—"}`}
+                    />
+                    <MetricCard
+                      label="Active Model Package"
+                      value={health?.package_id ?? "—"}
+                      sublabel={`Primary: ${health?.primary_model_version ?? "—"}`}
+                    />
+                    <MetricCard
+                      label="Retrain Governance"
+                      value="MANUAL ONLY"
+                      sublabel="auto_retrain_on_new_data: false"
+                    />
                   </div>
+
+                  <PriceChart
+                    official={historyData?.official_actuals ?? []}
+                    forecasts={historyData?.continuous_forecasts ?? []}
+                    liveForecast={activeForecast}
+                    unitCode={selectedUnit}
+                    productLabel={PRODUCT_LABELS[selectedProduct] ?? selectedProduct}
+                  />
                 </section>
               )}
 
-              {/* 2. FORECAST */}
+              {/* 02 · MARKET ANALYSIS */}
+              {section === "market" && (
+                <section className="space-y-4">
+                  <MarketCharts
+                    official={historyData?.official_actuals ?? []}
+                    forecasts={historyData?.continuous_forecasts ?? []}
+                  />
+                  {forecastBatch ? (
+                    <div className="overflow-x-auto border border-[#262626] bg-[#101010]">
+                      <div className="border-b border-[#262626] px-4 py-2.5 font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                        4-PRODUCT LIVE FORECAST COMPARISON MATRIX
+                      </div>
+                      <table className="min-w-full divide-y divide-[#262626] text-left text-xs">
+                        <thead className="bg-[#080808] font-mono text-[10px] uppercase text-[#71717A]">
+                          <tr>
+                            <th className="px-4 py-2.5">Product</th>
+                            <th className="px-4 py-2.5 text-right">Prev Official</th>
+                            <th className="px-4 py-2.5 text-right">Base No-BOG</th>
+                            <th className="px-4 py-2.5 text-right">With-BOG</th>
+                            <th className="px-4 py-2.5 text-right">P(SPEND)</th>
+                            <th className="px-4 py-2.5">BOG Decision</th>
+                            <th className="px-4 py-2.5">Model Mode</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#1a1a1a] font-mono text-[11px] tabular-nums">
+                          {forecastBatch.forecasts.map((f) => (
+                            <tr key={f.product_id} className="hover:bg-[#151515]">
+                              <td className="px-4 py-2.5 font-sans text-xs font-medium text-white">
+                                {PRODUCT_LABELS[f.product_id] ?? f.product_id}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-[#A1A1AA]">
+                                {formatVnd(f.latest_domestic_price, "")}
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-semibold text-white">
+                                {formatVnd(f.scenario_no_bog.predicted_price, "")}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-emerald-400">
+                                {f.scenario_with_bog.available
+                                  ? formatVnd(f.scenario_with_bog.predicted_price, "")
+                                  : "Not Activated"}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-[#A1A1AA]">
+                                {formatPct(f.bog_probability.p_spend)}
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <span className="border border-[#262626] bg-[#080808] px-1.5 py-0.5 text-[10px]">
+                                  {f.bog_probability.predicted_label ?? "N/A"}
+                                </span>
+                              </td>
+                              <td className="px-4 py-2.5">
+                                {f.used_fallback ? (
+                                  <span className="text-amber-400">
+                                    fallback ({f.fallback_reason})
+                                  </span>
+                                ) : (
+                                  <span className="text-emerald-400">direct</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <EmptyPanel message="Click RUN FORECAST in the top bar to generate a 4-product comparison matrix." />
+                  )}
+                </section>
+              )}
+
+              {/* 03 · PRICE FORECAST */}
               {section === "forecast" && (
                 <section className="space-y-4">
+                  {/* Execution Parameters (Optional Brent/FX Overrides + persist_to_log) */}
+                  <div className="border border-[#262626] bg-[#101010] p-4">
+                    <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                      FORECAST EXECUTION PARAMETERS (POST /api/v1/forecast)
+                    </div>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <label
+                          htmlFor="brent-override"
+                          className="block font-mono text-[10px] uppercase text-[#A1A1AA]"
+                        >
+                          Brent Override (USD/bbl, optional)
+                        </label>
+                        <input
+                          id="brent-override"
+                          type="number"
+                          step="0.1"
+                          placeholder={String(
+                            productsData?.latest_market.brent_usd_per_barrel ?? ""
+                          )}
+                          value={brentOverride}
+                          onChange={(e) => setBrentOverride(e.target.value)}
+                          className="mt-1 w-full border border-[#262626] bg-[#050505] px-2.5 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="fx-override"
+                          className="block font-mono text-[10px] uppercase text-[#A1A1AA]"
+                        >
+                          USD/VND Override (optional)
+                        </label>
+                        <input
+                          id="fx-override"
+                          type="number"
+                          step="1"
+                          placeholder={String(productsData?.latest_market.usd_vnd_rate ?? "")}
+                          value={fxOverride}
+                          onChange={(e) => setFxOverride(e.target.value)}
+                          className="mt-1 w-full border border-[#262626] bg-[#050505] px-2.5 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex items-end pb-1.5">
+                        <label className="flex cursor-pointer items-center gap-2 font-mono text-xs text-[#D4D4D8]">
+                          <input
+                            type="checkbox"
+                            checked={persistToLog}
+                            onChange={(e) => setPersistToLog(e.target.checked)}
+                            className="h-3.5 w-3.5 accent-white"
+                          />
+                          persist_to_log
+                        </label>
+                      </div>
+                      <div className="flex items-end">
+                        <button
+                          type="button"
+                          disabled={forecasting}
+                          onClick={() => void runLiveForecast()}
+                          className="w-full border border-white bg-white px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-black hover:bg-[#d4d4d8] disabled:opacity-50"
+                        >
+                          {forecasting ? "EXECUTING..." : "EXECUTE FORECAST"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
                   {!activeForecast ? (
-                    <EmptyPanel message="Nhấn 'Chạy dự báo 4 mặt hàng' ở thanh công cụ phía trên để thực thi inference trực tiếp từ gói mô hình T35." />
+                    <EmptyPanel message="Execute a forecast above or select a historical record in Historical Prices." />
                   ) : (
                     <div className="space-y-4">
-                      <div className="grid gap-4 md:grid-cols-3">
-                        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                          <div className="text-xs font-medium text-slate-500">
-                            Kịch bản 1 · Không sử dụng Quỹ BOG
+                      {selectedLoggedRow && (
+                        <div className="flex items-center justify-between border border-[#262626] bg-[#151515] px-3.5 py-2 font-mono text-[11px] text-[#A1A1AA]">
+                          <span>
+                            INSPECTING LOGGED RECORD: {selectedLoggedRow.forecast_id} (
+                            {formatShortTime(selectedLoggedRow.forecasted_at_utc)})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLoggedRow(null)}
+                            className="text-white underline"
+                          >
+                            Return to live batch
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="grid gap-3 md:grid-cols-3">
+                        <div className="border border-[#262626] bg-[#101010] p-4">
+                          <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                            SCENARIO 1 · BASE NO-BOG FORECAST
                           </div>
-                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
+                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
                             {formatVnd(
                               activeForecast.scenario_no_bog.predicted_price,
                               activeForecast.unit_code
                             )}
                           </div>
-                          <div className="mt-1 text-xs text-slate-500">
-                            Mô hình: {activeForecast.scenario_no_bog.model_version} (
+                          <div className="mt-1 font-mono text-[11px] text-[#A1A1AA]">
+                            {activeForecast.scenario_no_bog.model_version} (
                             {activeForecast.scenario_no_bog.model_role}) · h={activeForecast.horizon}
                           </div>
                           {activeForecast.used_fallback && (
@@ -441,38 +627,37 @@ export function PetroTwinWorkspace() {
                           )}
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                          <div className="text-xs font-medium text-slate-500">
-                            Kịch bản 2 · Có sử dụng Quỹ BOG (Giả định minh họa)
+                        <div className="border border-[#262626] bg-[#101010] p-4">
+                          <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                            SCENARIO 2 · WITH-BOG (CONDITIONAL)
                           </div>
-                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
+                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
                             {activeForecast.scenario_with_bog.available
                               ? formatVnd(
                                   activeForecast.scenario_with_bog.predicted_price,
                                   activeForecast.unit_code
                                 )
-                              : "Chưa khả dụng"}
+                              : "Not Activated"}
                           </div>
-                          <div className="mt-1 text-xs text-slate-600">
+                          <p className="mt-1.5 text-[11px] text-[#A1A1AA]">
                             {activeForecast.scenario_with_bog.assumption_note}
-                          </div>
+                          </p>
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                          <div className="text-xs font-medium text-slate-500">
-                            Xác suất chi Quỹ BOG — P(SPEND)
+                        <div className="border border-[#262626] bg-[#101010] p-4">
+                          <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                            BOG PROBABILITY · P(SPEND)
                           </div>
-                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
+                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
                             {formatPct(activeForecast.bog_probability.p_spend)}
                           </div>
-                          <div className="mt-1 text-xs text-slate-600">
-                            Nhãn: {activeForecast.bog_probability.predicted_label ?? "—"} ·
-                            Calibration Verified:{" "}
-                            {String(activeForecast.bog_probability.calibration_verified)}
+                          <div className="mt-1 font-mono text-[11px] text-[#A1A1AA]">
+                            DECISION: {activeForecast.bog_probability.predicted_label ?? "N/A"} ·
+                            THRESHOLD: {activeForecast.bog_probability.threshold.toFixed(2)}
                           </div>
-                          <div className="mt-2 text-[11px] text-amber-800">
+                          <p className="mt-1.5 text-[11px] text-amber-300/90">
                             {activeForecast.bog_probability.provisional_note}
-                          </div>
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -480,53 +665,203 @@ export function PetroTwinWorkspace() {
                 </section>
               )}
 
-              {/* 3. PRODUCT COMPARISON */}
-              {section === "comparison" && (
-                <section>
-                  {!forecastBatch ? (
-                    <EmptyPanel message="Chưa có dữ liệu so sánh. Nhấn 'Chạy dự báo 4 mặt hàng' để so sánh đồng thời E10, E5, DO 0,001S và DO 0,05S." />
+              {/* 04 · HISTORICAL PRICES & FORECAST LOG INSPECTOR */}
+              {section === "history" && (
+                <section className="space-y-4">
+                  <PriceChart
+                    official={historyData?.official_actuals ?? []}
+                    forecasts={historyData?.continuous_forecasts ?? []}
+                    liveForecast={activeForecast}
+                    unitCode={selectedUnit}
+                    productLabel={PRODUCT_LABELS[selectedProduct] ?? selectedProduct}
+                  />
+                  <div className="border border-[#262626] bg-[#101010] p-4">
+                    <div className="flex items-center justify-between border-b border-[#262626] pb-2.5">
+                      <span className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                        FORECAST_LOG RECORDS ({historyData?.continuous_forecasts?.length ?? 0}) — CLICK TO INSPECT BOG & XAI
+                      </span>
+                    </div>
+                    {!historyData?.continuous_forecasts?.length ? (
+                      <div className="mt-3">
+                        <EmptyPanel message="No logged forecast records found for this product. Run a forecast with persist_to_log enabled to log entries." />
+                      </div>
+                    ) : (
+                      <div className="mt-2 overflow-x-auto">
+                        <table className="min-w-full divide-y divide-[#262626] text-left text-xs">
+                          <thead className="font-mono text-[10px] uppercase text-[#71717A]">
+                            <tr>
+                              <th className="py-2 pr-3">Forecast ID</th>
+                              <th className="py-2 pr-3">Created (UTC)</th>
+                              <th className="py-2 pr-3">Target</th>
+                              <th className="py-2 pr-3 text-right">No-BOG</th>
+                              <th className="py-2 pr-3 text-right">With-BOG</th>
+                              <th className="py-2 pr-3 text-right">Actual</th>
+                              <th className="py-2 pr-3">Status</th>
+                              <th className="py-2 text-right">Inspect</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#1a1a1a] font-mono text-[11px] tabular-nums">
+                            {historyData.continuous_forecasts.slice(0, 30).map((row) => (
+                              <tr key={row.forecast_id} className="hover:bg-[#151515]">
+                                <td className="py-2 pr-3 text-white">{row.forecast_id}</td>
+                                <td className="py-2 pr-3 text-[#A1A1AA]">
+                                  {formatShortTime(row.forecasted_at_utc)}
+                                </td>
+                                <td className="py-2 pr-3 text-[#A1A1AA]">
+                                  {formatShortTime(row.target_effective_at_local)}
+                                </td>
+                                <td className="py-2 pr-3 text-right text-white">
+                                  {formatVnd(row.scenario_no_bog, "")}
+                                </td>
+                                <td className="py-2 pr-3 text-right text-[#A1A1AA]">
+                                  {row.scenario_with_bog !== null
+                                    ? formatVnd(row.scenario_with_bog, "")
+                                    : "—"}
+                                </td>
+                                <td className="py-2 pr-3 text-right text-[#A1A1AA]">
+                                  {row.actual_price !== null ? formatVnd(row.actual_price, "") : "—"}
+                                </td>
+                                <td className="py-2 pr-3 text-[#A1A1AA]">{row.status}</td>
+                                <td className="py-2 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedLoggedRow(row);
+                                      setSection("forecast");
+                                    }}
+                                    className="border border-[#262626] bg-[#080808] px-2 py-0.5 text-[10px] text-white hover:border-white"
+                                  >
+                                    LOAD
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {/* 05 · BOG ANALYSIS */}
+              {section === "bog" && (
+                <section className="space-y-4">
+                  <div className="border border-amber-800/70 bg-[#151108] px-4 py-3 text-xs text-amber-200">
+                    <span className="font-mono font-semibold uppercase tracking-wider text-amber-400">
+                      BOG GOVERNANCE NOTICE:
+                    </span>{" "}
+                    With-BOG scenarios are activated strictly when the BOG probability model
+                    predicts <code>SPEND</code> (<code>P(SPEND) &gt;= threshold</code>) and
+                    sufficient historical positive SPEND samples exist. Hypothetical adjustments are
+                    not official government prices and are not causally verified.
+                  </div>
+
+                  {!activeForecast ? (
+                    <EmptyPanel message="Run a forecast or load a logged forecast to inspect BOG probability and conditional scenarios." />
                   ) : (
-                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                        <thead className="bg-slate-50 text-slate-600">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <MetricCard
+                        label="P(SPEND)"
+                        value={formatPct(activeForecast.bog_probability.p_spend)}
+                        sublabel={`Threshold: ${activeForecast.bog_probability.threshold.toFixed(2)}`}
+                      />
+                      <MetricCard
+                        label="BOG Decision"
+                        value={activeForecast.bog_probability.predicted_label ?? "N/A"}
+                        sublabel={`Calibration Verified: ${String(activeForecast.bog_probability.calibration_verified)}`}
+                      />
+                      <MetricCard
+                        label="Base No-BOG Forecast"
+                        value={formatVnd(
+                          activeForecast.scenario_no_bog.predicted_price,
+                          activeForecast.unit_code
+                        )}
+                      />
+                      <MetricCard
+                        label="With-BOG Hypothetical"
+                        value={
+                          activeForecast.scenario_with_bog.available
+                            ? formatVnd(
+                                activeForecast.scenario_with_bog.predicted_price,
+                                activeForecast.unit_code
+                              )
+                            : "Not Activated"
+                        }
+                        delta={
+                          activeForecast.scenario_with_bog.available
+                            ? formatDelta(
+                                activeForecast.scenario_with_bog.scenario_delta,
+                                activeForecast.unit_code
+                              )
+                            : undefined
+                        }
+                        deltaTone="positive"
+                      />
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* 06 · XAI EXPLAINABILITY */}
+              {section === "xai" && (
+                <XaiPanel
+                  explanation={activeForecast?.explanation}
+                  unitCode={activeForecast?.unit_code ?? selectedUnit}
+                />
+              )}
+
+              {/* 07 · RECONCILIATION */}
+              {section === "reconciliation" && (
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between border border-[#262626] bg-[#101010] px-4 py-3">
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                        ACTUAL-VS-FORECAST RECONCILIATION ({reconcileHistory?.count ?? 0} RUNS)
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={reconciling}
+                      onClick={() => void triggerReconciliation()}
+                      className="border border-white bg-white px-3 py-1 font-mono text-[11px] font-semibold uppercase text-black hover:bg-[#d4d4d8] disabled:opacity-50"
+                    >
+                      {reconciling ? "RECONCILING..." : "RUN RECONCILIATION"}
+                    </button>
+                  </div>
+
+                  {!reconcileHistory?.runs?.length ? (
+                    <EmptyPanel message="No reconciliation runs recorded yet." />
+                  ) : (
+                    <div className="overflow-x-auto border border-[#262626] bg-[#101010]">
+                      <table className="min-w-full divide-y divide-[#262626] text-left text-xs">
+                        <thead className="bg-[#080808] font-mono text-[10px] uppercase text-[#71717A]">
                           <tr>
-                            <th className="px-4 py-3 font-semibold">Mặt hàng</th>
-                            <th className="px-4 py-3 font-semibold">Giá kỳ trước</th>
-                            <th className="px-4 py-3 font-semibold">KB1 · No-BOG</th>
-                            <th className="px-4 py-3 font-semibold">KB2 · With-BOG (Giả định)</th>
-                            <th className="px-4 py-3 font-semibold">P(SPEND)</th>
-                            <th className="px-4 py-3 font-semibold">Fallback</th>
+                            <th className="px-4 py-2.5">Run ID</th>
+                            <th className="px-4 py-2.5">Reconciled (UTC)</th>
+                            <th className="px-4 py-2.5 text-right">Matched</th>
+                            <th className="px-4 py-2.5 text-right">MAE</th>
+                            <th className="px-4 py-2.5 text-right">RMSE</th>
+                            <th className="px-4 py-2.5">Retrain Flag</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {forecastBatch.forecasts.map((f) => (
-                            <tr key={f.product_id} className="hover:bg-slate-50">
-                              <td className="px-4 py-3 font-medium text-slate-900">
-                                {PRODUCT_LABELS[f.product_id] ?? f.product_id}
+                        <tbody className="divide-y divide-[#1a1a1a] font-mono text-[11px] tabular-nums">
+                          {reconcileHistory.runs.map((run) => (
+                            <tr key={run.reconciliation_id} className="hover:bg-[#151515]">
+                              <td className="px-4 py-2 text-white">{run.reconciliation_id}</td>
+                              <td className="px-4 py-2 text-[#A1A1AA]">
+                                {formatShortTime(run.reconciled_at_utc)}
                               </td>
-                              <td className="px-4 py-3 font-mono tabular-nums">
-                                {formatVnd(f.latest_domestic_price, f.unit_code)}
+                              <td className="px-4 py-2 text-right text-white">
+                                {run.matched_count}/{run.total_reconciled_count}
                               </td>
-                              <td className="px-4 py-3 font-mono font-semibold tabular-nums">
-                                {formatVnd(f.scenario_no_bog.predicted_price, f.unit_code)}
-                              </td>
-                              <td className="px-4 py-3 font-mono tabular-nums">
-                                {f.scenario_with_bog.available
-                                  ? `${formatVnd(f.scenario_with_bog.predicted_price, f.unit_code)} (${formatDelta(f.scenario_with_bog.scenario_delta, "")})`
-                                  : "Chưa khả dụng"}
-                              </td>
-                              <td className="px-4 py-3 font-mono tabular-nums">
-                                {formatPct(f.bog_probability.p_spend)}
-                              </td>
-                              <td className="px-4 py-3">
-                                {f.used_fallback ? (
-                                  <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-amber-900">
-                                    fallback: {f.fallback_reason}
-                                  </span>
+                              <td className="px-4 py-2 text-right text-white">{run.mae ?? "—"}</td>
+                              <td className="px-4 py-2 text-right text-white">{run.rmse ?? "—"}</td>
+                              <td className="px-4 py-2">
+                                {run.retrain_recommended ? (
+                                  <span className="text-amber-400">RECOMMENDED</span>
                                 ) : (
-                                  <span className="rounded bg-emerald-100 px-2 py-0.5 text-emerald-900">
-                                    direct
-                                  </span>
+                                  <span className="text-emerald-400">NO</span>
                                 )}
                               </td>
                             </tr>
@@ -538,273 +873,38 @@ export function PetroTwinWorkspace() {
                 </section>
               )}
 
-              {/* 4. HISTORICAL PRICES */}
-              {section === "history" && (
-                <section className="space-y-4">
-                  <PriceChart
-                    official={historyData?.official_actuals ?? []}
-                    forecasts={historyData?.continuous_forecasts ?? []}
-                    unitCode={
-                      productsData?.products.find((p) => p.product_id === selectedProduct)
-                        ?.unit_code ?? "VND/liter"
-                    }
-                  />
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Nhật ký dự báo đã ghi nhận ({historyData?.continuous_forecasts?.length ?? 0})
-                    </h3>
-                    {!historyData?.continuous_forecasts?.length ? (
-                      <p className="mt-2 text-xs text-slate-500">
-                        Chưa có bản ghi dự báo nào cho mặt hàng này trong forecast_log.
-                      </p>
-                    ) : (
-                      <div className="mt-3 overflow-x-auto">
-                        <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                          <thead className="bg-slate-50 text-slate-600">
-                            <tr>
-                              <th className="px-3 py-2">Thời điểm tạo (UTC)</th>
-                              <th className="px-3 py-2">Kỳ mục tiêu</th>
-                              <th className="px-3 py-2">No-BOG</th>
-                              <th className="px-3 py-2">Thực tế</th>
-                              <th className="px-3 py-2">Trạng thái</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {historyData.continuous_forecasts.slice(0, 20).map((row) => (
-                              <tr key={row.forecast_id}>
-                                <td className="px-3 py-2 font-mono">{formatShortTime(row.forecasted_at_utc)}</td>
-                                <td className="px-3 py-2 font-mono">{formatShortTime(row.target_effective_at_local)}</td>
-                                <td className="px-3 py-2 font-mono tabular-nums">{formatVnd(row.scenario_no_bog, row.unit_code)}</td>
-                                <td className="px-3 py-2 font-mono tabular-nums">{formatVnd(row.actual_price, row.unit_code)}</td>
-                                <td className="px-3 py-2">{row.status}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                </section>
+              {/* 08 · MODEL PERFORMANCE */}
+              {section === "performance" && <ModelPerformanceView metrics={metricsData} />}
+
+              {/* 09 · MLOPS MONITORING */}
+              {section === "monitoring" && (
+                <MLOpsMonitoringView statusData={statusData} metrics={metricsData} />
               )}
 
-              {/* 5. BOG */}
-              {section === "bog" && (
-                <section className="space-y-4">
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
-                    <strong>Minh bạch Quỹ BOG:</strong> Kịch bản 2 sử dụng trung vị mức chi Quỹ BOG lịch sử (giả định minh họa, không phải dữ liệu quan sát chính thức). Mô hình xác suất P(SPEND) hiện ở trạng thái provisional (`calibration_verified = false`).
-                  </div>
-                  {!activeForecast ? (
-                    <EmptyPanel message="Chạy dự báo 4 mặt hàng để xem phân tích Quỹ BOG chi tiết." />
-                  ) : (
-                    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        Phân tích Quỹ BOG — {PRODUCT_LABELS[activeForecast.product_id] ?? activeForecast.product_id}
-                      </h3>
-                      <dl className="mt-4 grid gap-4 sm:grid-cols-3 text-sm">
-                        <div>
-                          <dt className="text-xs text-slate-500">P(SPEND)</dt>
-                          <dd className="font-mono text-lg font-semibold">
-                            {formatPct(activeForecast.bog_probability.p_spend)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-xs text-slate-500">Mức chi BOG giả định</dt>
-                          <dd className="font-mono text-lg font-semibold">
-                            {activeForecast.scenario_with_bog.available
-                              ? formatVnd(activeForecast.scenario_with_bog.assumed_bog_amount, activeForecast.unit_code)
-                              : "Chưa khả dụng"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-xs text-slate-500">Chênh lệch KB2 - KB1</dt>
-                          <dd className="font-mono text-lg font-semibold">
-                            {formatDelta(activeForecast.scenario_with_bog.scenario_delta, activeForecast.unit_code)}
-                          </dd>
-                        </div>
-                      </dl>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {/* 6. XAI Q1-Q6 */}
-              {section === "xai" && (
-                <section className="space-y-4">
-                  {!activeForecast ? (
-                    <EmptyPanel message="Chạy dự báo 4 mặt hàng để xem giải thích tự động Q1–Q6 và TreeSHAP." />
-                  ) : (
-                    <>
-                      {activeForecast.explanation.status === "unavailable" && (
-                        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
-                          <strong>TreeSHAP hiện không khả dụng:</strong>{" "}
-                          {activeForecast.explanation.unavailable_reason} Hệ thống không tự tạo giá trị SHAP giả lập.
-                        </div>
-                      )}
-                      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-sm font-semibold text-slate-900">
-                            Giải thích tự động Q1–Q6 (Phi nhân quả — Feature Attribution)
-                          </h3>
-                          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700">
-                            {activeForecast.explanation.specification_status.t33_completion_status}
-                          </span>
-                        </div>
-                        <div className="mt-4 space-y-3">
-                          {Object.entries(Q_LABELS).map(([qKey, qTitle]) => (
-                            <details
-                              key={qKey}
-                              open={qKey === "q6_reliability_and_limitations"}
-                              className="rounded-lg border border-slate-200 bg-slate-50 p-3"
-                            >
-                              <summary className="cursor-pointer text-xs font-semibold text-slate-900">
-                                {qTitle}
-                              </summary>
-                              <p className="mt-2 text-xs leading-relaxed text-slate-700">
-                                {activeForecast.explanation.answers[qKey] ?? "Không có nội dung."}
-                              </p>
-                            </details>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </section>
-              )}
-
-              {/* 7. MODEL PERFORMANCE */}
-              {section === "performance" && (
-                <section className="space-y-4">
-                  <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Kiểm toán độc lập T42 & Chỉ số giám sát trực tiếp
-                    </h3>
-                    <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-xs text-slate-100">
-                      {JSON.stringify(
-                        {
-                          overall_live: metricsData?.live_monitoring?.overall ?? {},
-                          by_model_version: metricsData?.live_monitoring?.by_model_version ?? {},
-                          t42_audit: metricsData?.independent_audit_t42?.summary ?? null,
-                        },
-                        null,
-                        2
-                      )}
-                    </pre>
-                  </div>
-                </section>
-              )}
-
-              {/* 8. DATA QUALITY */}
+              {/* 10 · DATA QUALITY */}
               {section === "data-quality" && (
-                <section className="grid gap-4 md:grid-cols-3">
+                <section className="grid gap-3 md:grid-cols-3">
                   {Object.entries(freshnessSources).map(([srcName, info]) => (
-                    <div
+                    <MetricCard
                       key={srcName}
-                      className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold uppercase text-slate-600">
-                          {srcName}
-                        </span>
-                        <span
-                          className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                            info.stale
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-emerald-100 text-emerald-900"
-                          }`}
-                        >
-                          {info.stale ? "STALE" : "FRESH"}
-                        </span>
-                      </div>
-                      <div className="mt-2 font-mono text-lg font-bold tabular-nums">
-                        {info.age_days ?? "—"} ngày
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        Quan sát mới nhất: {info.latest_date ?? "—"} (Ngưỡng: {info.max_age_days ?? "—"} ngày)
-                      </div>
-                    </div>
+                      label={srcName.toUpperCase()}
+                      value={`${info.age_days ?? "—"} days`}
+                      sublabel={`Latest: ${info.latest_date ?? "—"} (Max: ${info.max_age_days ?? "—"}d)`}
+                      badge={info.stale ? "STALE" : "FRESH"}
+                      delta={info.stale ? "Threshold exceeded" : "Within threshold"}
+                      deltaTone={info.stale ? "negative" : "positive"}
+                    />
                   ))}
                 </section>
               )}
 
-              {/* 9. MONITORING */}
-              {section === "monitoring" && (
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Cổng Retrain & Cảnh báo MLOps (T40/T41)
-                  </h3>
-                  <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-xs text-slate-100">
-                    {JSON.stringify(
-                      {
-                        forecast_log_summary: statusData?.forecast_log_summary ?? {},
-                        retrain_policy: statusData?.retrain_policy ?? {},
-                        alerts: statusData?.alerts ?? [],
-                      },
-                      null,
-                      2
-                    )}
-                  </pre>
-                </section>
-              )}
-
-              {/* 10. RECONCILIATION */}
-              {section === "reconciliation" && (
-                <section className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Lịch sử đối soát dự báo vs giá chính thức ({reconcileHistory?.count ?? 0})
-                    </h3>
-                    <button
-                      type="button"
-                      disabled={reconciling}
-                      onClick={() => void triggerReconciliation()}
-                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      {reconciling ? "Đang đối soát..." : "Chạy đối soát ngay"}
-                    </button>
-                  </div>
-                  {!reconcileHistory?.runs?.length ? (
-                    <EmptyPanel message="Chưa có phiên đối soát nào được ghi nhận." />
-                  ) : (
-                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                        <thead className="bg-slate-50 text-slate-600">
-                          <tr>
-                            <th className="px-4 py-2">Run ID</th>
-                            <th className="px-4 py-2">Thời điểm (UTC)</th>
-                            <th className="px-4 py-2">Matched</th>
-                            <th className="px-4 py-2">MAE</th>
-                            <th className="px-4 py-2">RMSE</th>
-                            <th className="px-4 py-2">Retrain Rec</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {reconcileHistory.runs.map((run) => (
-                            <tr key={run.reconciliation_id}>
-                              <td className="px-4 py-2 font-mono">{run.reconciliation_id}</td>
-                              <td className="px-4 py-2 font-mono">{formatShortTime(run.reconciled_at_utc)}</td>
-                              <td className="px-4 py-2 font-mono">{run.matched_count}/{run.total_reconciled_count}</td>
-                              <td className="px-4 py-2 font-mono">{run.mae ?? "—"}</td>
-                              <td className="px-4 py-2 font-mono">{run.rmse ?? "—"}</td>
-                              <td className="px-4 py-2">{run.retrain_recommended ? "YES" : "NO"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {/* 11. SYSTEM HEALTH */}
+              {/* 11 · SYSTEM HEALTH */}
               {section === "health" && (
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    System Health (`/health`) & Readiness (`/ready`)
-                  </h3>
-                  <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-xs text-slate-100">
-                    {JSON.stringify({ health, ready: readyInfo }, null, 2)}
-                  </pre>
-                </section>
+                <SystemHealthView
+                  health={health}
+                  readyInfo={readyInfo}
+                  statusData={statusData}
+                />
               )}
             </>
           )}

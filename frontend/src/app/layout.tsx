@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PetroTwin — Hệ thống Dự báo Giá Nhiên liệu Việt Nam",
+  title: "PetroTwin Terminal — Energy Market Intelligence & Fuel Price Forecasting",
   description:
-    "Nền tảng dự báo giá xăng dầu trong nước (SARIMAX + XGBoost), mô phỏng kịch bản Quỹ BOG, giải thích XAI (Q1–Q6) và giám sát MLOps.",
+    "Institutional energy-market terminal for Vietnamese domestic fuel price forecasting (SARIMAX + XGBoost), BOG analysis, XAI explainability (Q1–Q6), and MLOps monitoring.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi">
-      <body>{children}</body>
+    <html lang="vi" className="dark">
+      <body className="min-h-screen bg-[#050505] text-white antialiased">{children}</body>
     </html>
   );
 }

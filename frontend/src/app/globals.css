@@ -3,7 +3,19 @@
 @tailwind utilities;
 
 @layer base {
+  html,
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    background-color: #050505;
+    color: #ffffff;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
   }
+
+  * {
+    border-color: #262626;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

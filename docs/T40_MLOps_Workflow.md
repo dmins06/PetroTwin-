@@ -84,7 +84,7 @@ flowchart LR
 
 ## 6. Environment, Logging & Failure Handling
 
-- **Environment:** Python >= 3.11, dependencies pinned via `pyproject.toml` (`pip install -e ".[models,api,dashboard,dev]"`), secrets in `.env` only.
+- **Environment:** Python >= 3.11 (3.13.15 for `petrotwin-m4-v1`), dependencies in `pyproject.toml` (`pip install -e ".[models,api,mysql,dev]"`), official UI in `frontend/` (Next.js), secrets in `.env` only.
 - **Logging:** Structured logs written to stdout and `artifacts/monitoring/mlops.log`.
 - **Failure Handling:**
   - If `primary` model (`sarimax_tuned`) cannot produce a forecast for a product, T35 records fallback behavior; API surfaces `model_role` and `fallback_used` transparently.

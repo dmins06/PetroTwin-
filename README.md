@@ -140,7 +140,7 @@ PetroTwin/
 │   ├── monitoring/          # Forecast records and error tracking
 │   └── pipeline/            # Reproducible workflow orchestration
 ├── backend/app/             # FastAPI service
-├── dashboard/               # Streamlit application
+├── frontend/                # Official Next.js trading terminal UI (Vercel)
 ├── tests/unit/              # Small isolated tests
 ├── tests/integration/       # Pipeline and API integration tests
 ├── reports/                 # Report outline and generated outputs
@@ -192,7 +192,15 @@ source .venv/bin/activate
 # .venv\Scripts\Activate.ps1
 
 python -m pip install --upgrade pip
-python -m pip install -e ".[models,api,dashboard,dev]"
+python -m pip install -e ".[models,api,mysql,dev]"
+```
+
+For the official Next.js frontend:
+
+```bash
+cd frontend
+npm ci
+npm run dev
 ```
 
 Copy `.env.example` to `.env` and fill in only the local values you need. Never commit `.env` or real credentials. Dataset preparation and app entry points will be added with their respective implementations; until then, use the README files in each area for the intended conventions.

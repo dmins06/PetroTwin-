@@ -12,7 +12,7 @@
 | `src/petrotwin/models/`, `notebooks/03_model_experiments/` | Naive baseline, SARIMAX, XGBoost, and explainability experiments | M3, M4 |
 | `src/petrotwin/evaluation/` | Chronological backtests, common test windows, MAE/RMSE, and error analysis | M5 with model owners |
 | `src/petrotwin/monitoring/` | Forecast registry, model/data version metadata, actual-price matching, and drift/error summaries | M5 |
-| `backend/app/`, `dashboard/` | FastAPI endpoints and Streamlit presentation | M5, with team integration |
+| `backend/app/`, `frontend/` | FastAPI endpoints and official Next.js trading terminal UI (Streamlit `dashboard/` retired) | M5, with team integration |
 | `tests/`, `docs/`, `reports/` | Regression checks, decisions, technical documentation, and final report | All members |
 
 These are starting ownership suggestions, not exclusive boundaries. Agree on interfaces before parallel implementation.
