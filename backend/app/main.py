@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import os
+import time
+import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -10,11 +14,23 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+logger = logging.getLogger("petrotwin.api")
+
+
+def _parse_cors_origins() -> list[str]:
+    raw = os.environ.get("PETROTWIN_CORS_ORIGINS", "*").strip()
+    if not raw or raw == "*":
+        return ["*"]
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return origins or ["*"]
+
 from backend.app.schemas import (
     ForecastRequest,
     ForecastResponse,
     HealthResponse,
+    ReadyResponse,
     ReconcileRequest,
+    ReconciliationHistoryResponse,
 )
 from backend.app.service import PetroTwinForecastService
 
@@ -27,7 +43,12 @@ def create_app(service: PetroTwinForecastService | None = None) -> FastAPI:
         if not hasattr(app.state, "service") or app.state.service is None:
             cfg_path = os.environ.get("PETROTWIN_MLOPS_CONFIG", "configs/mlops.yaml")
             app.state.service = PetroTwinForecastService(config_path=cfg_path, auto_load=True)
-        yield
+        try:
+            yield
+        finally:
+            svc: PetroTwinForecastService | None = getattr(app.state, "service", None)
+            if svc is not None:
+                svc.close()
 
     app = FastAPI(
         title="PetroTwin Forecasting & Monitoring API",
@@ -42,10 +63,45 @@ def create_app(service: PetroTwinForecastService | None = None) -> FastAPI:
     if service is not None:
         app.state.service = service
 
+    @app.middleware("http")
+    async def _structured_request_logging(request: Request, call_next: Any) -> Any:
+        req_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        t0 = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            logger.exception("Unhandled API error on %s %s", request.method, request.url.path)
+            response = JSONResponse(
+                status_code=500,
+                content={
+                    "error": {
+                        "code": "INTERNAL_SERVER_ERROR",
+                        "message": "Internal server error.",
+                        "details": {},
+                    }
+                },
+            )
+        duration_ms = max(0, round((time.perf_counter() - t0) * 1000))
+        response.headers["X-Request-ID"] = req_id
+        logger.info(
+            json.dumps(
+                {
+                    "event": "http_request",
+                    "request_id": req_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": response.status_code,
+                    "duration_ms": duration_ms,
+                }
+            )
+        )
+        return response
+
+    cors_origins = _parse_cors_origins()
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
+        allow_origins=cors_origins,
+        allow_credentials=cors_origins != ["*"],
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -73,9 +129,45 @@ def create_app(service: PetroTwinForecastService | None = None) -> FastAPI:
             content={"error": {"code": "SERVICE_UNAVAILABLE", "message": str(exc), "details": {}}},
         )
 
+    @app.exception_handler(Exception)
+    async def _unhandled_error_handler(request: Request, _exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled API error on %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": {
+                    "code": "INTERNAL_SERVER_ERROR",
+                    "message": "Internal server error.",
+                    "details": {},
+                }
+            },
+        )
+
     @app.get("/health", response_model=HealthResponse, tags=["System"])
     def health(request: Request) -> dict[str, Any]:
         return _get_service(request).get_health()
+
+    @app.get(
+        "/ready",
+        response_model=ReadyResponse,
+        responses={503: {"description": "Model package is not loaded or failed verification."}},
+        tags=["System"],
+    )
+    def ready(request: Request) -> Any:
+        readiness = _get_service(request).get_readiness()
+        if not readiness["ready"]:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    **readiness,
+                    "error": {
+                        "code": "SERVICE_UNAVAILABLE",
+                        "message": readiness["reason"] or "Model package not loaded.",
+                        "details": {},
+                    },
+                },
+            )
+        return readiness
 
     @app.get("/status", tags=["System"])
     def status(request: Request) -> dict[str, Any]:
@@ -125,6 +217,17 @@ def create_app(service: PetroTwinForecastService | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         tol = payload.tolerance_hours if payload is not None else 48.0
         return _get_service(request).run_reconciliation(tolerance_hours=tol)
+
+    @app.get(
+        "/api/v1/monitoring/reconciliation/history",
+        response_model=ReconciliationHistoryResponse,
+        tags=["Monitoring"],
+    )
+    def reconciliation_history(
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=500),
+    ) -> dict[str, Any]:
+        return _get_service(request).get_reconciliation_history(limit=limit)
 
     return app
 

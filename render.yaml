@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: petrotwin-api
+    runtime: python
+    plan: standard
+    autoDeploy: false
+    healthCheckPath: /health
+    buildCommand: pip install --upgrade pip && pip install -e ".[api,models,mysql]"
+    startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 30
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.15"
+      - key: PYTHONPATH
+        value: "src:."
+      - key: APP_ENV
+        value: "production"
+      - key: LOG_LEVEL
+        value: "INFO"
+      - key: PETROTWIN_MLOPS_CONFIG
+        value: "configs/mlops.yaml"
+      - key: PETROTWIN_CORS_ORIGINS
+        sync: false
+      - key: PETROTWIN_DB_HOST
+        sync: false
+      - key: PETROTWIN_DB_PORT
+        value: "4000"
+      - key: PETROTWIN_DB_NAME
+        value: "petrotwin"
+      - key: PETROTWIN_DB_USER
+        sync: false
+      - key: PETROTWIN_DB_PASSWORD
+        sync: false
+      - key: PETROTWIN_DB_SSL
+        value: "true"
+      - key: PETROTWIN_DB_SSL_CA
+        value: "/etc/ssl/certs/ca-certificates.crt"

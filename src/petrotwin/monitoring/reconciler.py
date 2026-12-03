@@ -49,6 +49,39 @@ def load_official_prices(processed_dir: str | Path = "data/processed") -> pd.Dat
     )
 
 
+def _normalize_utc_series(series: pd.Series) -> pd.Series:
+    """Parse or convert a timestamp series to UTC-aware Timestamps."""
+    parsed = pd.to_datetime(series, errors="coerce")
+    if getattr(parsed.dt, "tz", None) is None:
+        return parsed.dt.tz_localize("UTC")
+    return parsed.dt.tz_convert("UTC")
+
+
+def _compute_grouped_metrics(
+    reconciled: list[dict[str, Any]],
+    key_fn: Any,
+    *,
+    sort_key: Any = None,
+) -> dict[str, dict[str, Any]]:
+    """Compute regression metrics grouped by `key_fn`, preserving unit consistency."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in reconciled:
+        grouped.setdefault(str(key_fn(row)), []).append(row)
+
+    results: dict[str, dict[str, Any]] = {}
+    for group_key in sorted(grouped.keys(), key=sort_key):
+        rows = grouped[group_key]
+        units = {str(x.get("unit_code") or "VND/liter") for x in rows}
+        group_unit = next(iter(units)) if len(units) == 1 else "mixed"
+        results[group_key] = compute_regression_metrics(
+            y_true=[x["actual_price"] for x in rows],
+            y_pred=[x["scenario_no_bog"] for x in rows],
+            y_prev=[x["latest_domestic_price"] for x in rows],
+            unit=group_unit,
+        )
+    return results
+
+
 def reconcile_forecasts_with_actuals(
     store: ForecastLogStore,
     actuals: pd.DataFrame,
@@ -60,21 +93,36 @@ def reconcile_forecasts_with_actuals(
 
     Matching rule:
     - Same `product_id`.
+    - Causal timestamp guard: official `effective_at_dt >= forecasted_at_utc` in UTC
+      (an official price published before the forecast was issued is never matched).
     - Official `effective_at_local` within `[-tolerance_hours, +tolerance_hours]` of
-      `target_effective_at_local`, OR the earliest official price strictly after `forecasted_at_utc`
-      when within `tolerance_hours` of target date.
+      `target_effective_at_local`.
+    - Idempotent update (`WHERE forecast_id = ? AND status = 'pending_actual'`), preserving
+      all original forecast fields immutably.
     - Forecasts without a matching official price remain `pending_actual` and are NEVER
       included in MAE/RMSE/MAPE calculations.
     """
     pending = store.get_pending_forecasts()
     matched_count = 0
+    rejected_non_causal_count = 0
+    skipped_no_match_count = 0
 
-    if not actuals.empty and pending:
+    if actuals.empty:
+        skipped_no_match_count = len(pending)
+    elif pending:
         work_actuals = actuals.copy()
         if "effective_at_dt" not in work_actuals.columns:
             work_actuals["effective_at_dt"] = pd.to_datetime(
                 work_actuals["effective_at_local"], utc=True, errors="coerce"
-            ).dt.tz_convert("Asia/Ho_Chi_Minh")
+            )
+        else:
+            work_actuals["effective_at_dt"] = _normalize_utc_series(
+                work_actuals["effective_at_dt"]
+            )
+        work_actuals["price_value"] = pd.to_numeric(work_actuals["price_value"], errors="coerce")
+        work_actuals = work_actuals.dropna(
+            subset=["product_id", "effective_at_dt", "price_value"]
+        )
 
         by_product = {
             str(pid): grp.sort_values("effective_at_dt")
@@ -85,22 +133,35 @@ def reconcile_forecasts_with_actuals(
             pid = str(rec["product_id"])
             prod_df = by_product.get(pid)
             if prod_df is None or prod_df.empty:
+                skipped_no_match_count += 1
                 continue
 
+            forecasted_at_dt = pd.to_datetime(
+                rec.get("forecasted_at_utc"), utc=True, errors="coerce"
+            )
             target_dt = pd.to_datetime(
                 rec["target_effective_at_local"], utc=True, errors="coerce"
             )
-            if pd.isna(target_dt):
+            if pd.isna(forecasted_at_dt) or pd.isna(target_dt):
+                skipped_no_match_count += 1
                 continue
-            target_dt = target_dt.tz_convert("Asia/Ho_Chi_Minh")
 
-            diffs_hours = (prod_df["effective_at_dt"] - target_dt).abs().dt.total_seconds() / 3600.0
+            diffs_hours = (
+                (prod_df["effective_at_dt"] - target_dt).abs().dt.total_seconds() / 3600.0
+            )
             within = prod_df[diffs_hours <= tolerance_hours]
             if within.empty:
+                skipped_no_match_count += 1
                 continue
 
-            best_idx = diffs_hours.loc[within.index].idxmin()
-            matched_row = prod_df.loc[best_idx]
+            # Causal filter: official effective timestamp in UTC must not precede forecast origin
+            causal_within = within[within["effective_at_dt"] >= forecasted_at_dt]
+            if causal_within.empty:
+                rejected_non_causal_count += 1
+                continue
+
+            best_idx = diffs_hours.loc[causal_within.index].idxmin()
+            matched_row = causal_within.loc[best_idx]
             actual_val = float(matched_row["price_value"])
             pred_val = float(rec["scenario_no_bog"])
             err = pred_val - actual_val
@@ -108,7 +169,7 @@ def reconcile_forecasts_with_actuals(
             sq_err = err**2
             pct_err = (abs_err / abs(actual_val) * 100.0) if actual_val != 0 else None
 
-            store.update_reconciliation(
+            updated = store.update_reconciliation(
                 forecast_id=rec["forecast_id"],
                 actual_price=actual_val,
                 actual_effective_at_local=str(matched_row["effective_at_local"]),
@@ -116,7 +177,10 @@ def reconcile_forecasts_with_actuals(
                 squared_error=round(sq_err, 4),
                 pct_error=round(pct_err, 4) if pct_err is not None else None,
             )
-            matched_count += 1
+            if updated:
+                matched_count += 1
+            else:
+                skipped_no_match_count += 1
 
     metrics = compute_live_monitoring_metrics(store, config_path=config_path)
     retrain = metrics["retrain_policy"]
@@ -133,6 +197,8 @@ def reconcile_forecasts_with_actuals(
     return {
         "reconciliation_id": rec_id,
         "newly_matched_count": matched_count,
+        "rejected_non_causal_count": rejected_non_causal_count,
+        "skipped_no_match_count": skipped_no_match_count,
         "metrics": metrics,
     }
 
@@ -158,18 +224,42 @@ def compute_live_monitoring_metrics(
     else:
         overall = compute_regression_metrics(y_true=[], y_pred=[], unit="VND/liter")
 
-    by_product: dict[str, dict[str, Any]] = {}
-    if reconciled:
-        grouped: dict[str, list[dict[str, Any]]] = {}
-        for r in reconciled:
-            grouped.setdefault(str(r["product_id"]), []).append(r)
-        for pid, rows in sorted(grouped.items()):
-            by_product[pid] = compute_regression_metrics(
-                y_true=[x["actual_price"] for x in rows],
-                y_pred=[x["scenario_no_bog"] for x in rows],
-                y_prev=[x["latest_domestic_price"] for x in rows],
-                unit="VND/liter",
-            )
+    by_product = _compute_grouped_metrics(reconciled, lambda r: r["product_id"])
+    by_horizon = _compute_grouped_metrics(
+        reconciled,
+        lambda r: r.get("horizon", 1),
+        sort_key=lambda k: (0, int(k)) if k.isdigit() else (1, k),
+    )
+    by_model_version = _compute_grouped_metrics(
+        reconciled, lambda r: r.get("model_version", "unknown")
+    )
+    by_product_horizon_model = _compute_grouped_metrics(
+        reconciled,
+        lambda r: f"{r['product_id']}|h={r.get('horizon', 1)}|{r.get('model_version', 'unknown')}",
+    )
+    for combo_key, combo_metrics in by_product_horizon_model.items():
+        pid_part, horizon_part, model_part = combo_key.split("|", 2)
+        horizon_str = horizon_part.removeprefix("h=")
+        combo_metrics["product_id"] = pid_part
+        combo_metrics["horizon"] = int(horizon_str) if horizon_str.isdigit() else horizon_str
+        combo_metrics["model_version"] = model_part
+
+    recent_runs = store.list_pipeline_executions(limit=50)
+    failed_runs = [r for r in recent_runs if r.get("status") == "failed"]
+    last_failed = next(
+        (r for r in failed_runs if r.get("error_message")),
+        failed_runs[0] if failed_runs else None,
+    )
+    pipeline_health = {
+        "total_runs": len(recent_runs),
+        "failed_runs": len(failed_runs),
+        "success_runs": sum(1 for r in recent_runs if r.get("status") == "success"),
+        "skipped_runs": sum(1 for r in recent_runs if r.get("status") == "skipped"),
+        "last_run_at_utc": recent_runs[0].get("started_at_utc") if recent_runs else None,
+        "last_run_status": recent_runs[0].get("status") if recent_runs else None,
+        "last_error": last_failed.get("error_message") if last_failed else None,
+        "last_error_at_utc": last_failed.get("started_at_utc") if last_failed else None,
+    }
 
     cfg = load_mlops_config(config_path)
     evaluator = RetrainPolicyEvaluator.from_config(cfg)
@@ -205,6 +295,10 @@ def compute_live_monitoring_metrics(
         "counts": counts,
         "overall": overall,
         "by_product": by_product,
+        "by_horizon": by_horizon,
+        "by_model_version": by_model_version,
+        "by_product_horizon_model": by_product_horizon_model,
+        "pipeline_health": pipeline_health,
         "retrain_policy": asdict(retrain_decision),
         "alerts": alerts,
     }

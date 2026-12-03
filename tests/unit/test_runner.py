@@ -366,21 +366,30 @@ def test_load_env_file_populates_missing_vars(monkeypatch, tmp_path):
         "PETROTWIN_EXISTING=new_value\n",
         encoding="utf-8",
     )
+    import os
     monkeypatch.setenv("PETROTWIN_EXISTING", "original_value")
     monkeypatch.delenv("PETROTWIN_DB_HOST", raising=False)
     monkeypatch.delenv("PETROTWIN_DB_PORT", raising=False)
     monkeypatch.delenv("PETROTWIN_DB_USER", raising=False)
     monkeypatch.delenv("PETROTWIN_DB_PASSWORD", raising=False)
 
-    runner._load_env_file(env_file)
+    try:
+        runner._load_env_file(env_file)
 
-    import os
-    assert os.environ["PETROTWIN_DB_HOST"] == "192.168.1.50"
-    assert os.environ["PETROTWIN_DB_PORT"] == "3307"
-    assert os.environ["PETROTWIN_DB_USER"] == "custom_user"
-    assert os.environ["PETROTWIN_DB_PASSWORD"] == "custom_secret"
-    # Existing variables should not be overwritten
-    assert os.environ["PETROTWIN_EXISTING"] == "original_value"
+        assert os.environ["PETROTWIN_DB_HOST"] == "192.168.1.50"
+        assert os.environ["PETROTWIN_DB_PORT"] == "3307"
+        assert os.environ["PETROTWIN_DB_USER"] == "custom_user"
+        assert os.environ["PETROTWIN_DB_PASSWORD"] == "custom_secret"
+        # Existing variables should not be overwritten
+        assert os.environ["PETROTWIN_EXISTING"] == "original_value"
+    finally:
+        for key in (
+            "PETROTWIN_DB_HOST",
+            "PETROTWIN_DB_PORT",
+            "PETROTWIN_DB_USER",
+            "PETROTWIN_DB_PASSWORD",
+        ):
+            os.environ.pop(key, None)
 
 
 def test_runner_uses_configured_runner_timeout(monkeypatch, tmp_path):

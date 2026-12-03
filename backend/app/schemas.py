@@ -105,23 +105,42 @@ class FeatureContribution(BaseModel):
     shap_value: float
 
 
+class SpecificationStatus(BaseModel):
+    original_verified_questions: list[str]
+    supplementary_questions: list[str]
+    verified_questions: list[str]
+    unresolved_questions: list[str]
+    verified_count: int
+    unresolved_count: int
+    q6_spec_source: str
+    q6_spec_doc: str
+    t33_completion_status: str
+
+
 class ExplanationResult(BaseModel):
+    status: Literal["available", "unavailable"]
+    unavailable_reason: str | None = None
     causal_interpretation: bool = False
     explainer_model: str
-    base_value: float
-    y_pred_explained: float
-    top_driver: TopDriver
+    base_value: float | None = None
+    y_pred_explained: float | None = None
+    top_driver: TopDriver | None = None
     contributions_vnd: dict[str, float]
     top_features: list[FeatureContribution]
+    specification_status: SpecificationStatus
     answers: dict[str, str]
 
 
 class ProductForecastItem(BaseModel):
     forecast_id: str
     product_id: str
+    horizon: int = 1
     unit_code: str
     target_effective_at_local: str
     latest_domestic_price: float | None = None
+    used_fallback: bool = False
+    fallback_reason: str | None = None
+    component_status: dict[str, str]
     scenario_no_bog: ScenarioNoBog
     scenario_with_bog: ScenarioWithBog
     bog_probability: BogProbabilityResult
@@ -131,11 +150,14 @@ class ProductForecastItem(BaseModel):
 class ForecastResponse(BaseModel):
     batch_id: str
     forecasted_at_utc: str
+    timezone: str = "Asia/Ho_Chi_Minh"
+    currency: str = "VND"
     package_id: str
     package_version: str
     model_role: str
     model_version: str
     dataset_run_id: str
+    execution_duration_ms: int
     disclaimer: str
     inputs_used: dict[str, Any]
     forecasts: list[ProductForecastItem]
@@ -152,6 +174,35 @@ class HealthResponse(BaseModel):
     backup_model_version: str | None = None
     dataset_run_id: str | None = None
     any_data_stale: bool
+
+
+class ReadyResponse(BaseModel):
+    ready: bool
+    status: Literal["ready", "not_ready"]
+    service: str
+    checked_at_utc: str
+    package_loaded: bool
+    package_id: str | None = None
+    package_version: str | None = None
+    reason: str | None = None
+
+
+class ReconciliationRunItem(BaseModel):
+    reconciliation_id: str
+    reconciled_at_utc: str
+    matched_count: int
+    total_reconciled_count: int
+    mae: float | None = None
+    rmse: float | None = None
+    mape: float | None = None
+    directional_accuracy: float | None = None
+    retrain_recommended: bool
+    notes: str | None = None
+
+
+class ReconciliationHistoryResponse(BaseModel):
+    count: int
+    runs: list[ReconciliationRunItem]
 
 
 class ReconcileRequest(BaseModel):

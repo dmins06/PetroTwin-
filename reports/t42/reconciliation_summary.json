@@ -1,6 +1,6 @@
 {
   "schema_version": "petrotwin-t42-reconciliation-v1",
-  "reconciled_at_utc": "2026-12-02T10:42:09.752120+00:00",
+  "reconciled_at_utc": "2026-12-03T09:56:27.498018+00:00",
   "tolerance": 0.0001,
   "overall_status": "PASS",
   "integrity_checks": {
@@ -14,7 +14,13 @@
     "cutoff_violations": 0,
     "cutoff_ok": true,
     "origin_causality_violations": 0,
-    "origin_causality_ok": true
+    "origin_causality_ok": true,
+    "duplicate_key_count": 0,
+    "duplicates_ok": true,
+    "fold_boundary_violations": 0,
+    "fold_boundaries_ok": true,
+    "bog_duplicate_key_count": 0,
+    "bog_duplicates_ok": true
   },
   "price_reconciliation": {
     "total_rows_checked": 24,
@@ -24,6 +30,18 @@
     "max_rmse_diff": 0.0,
     "max_mape_diff": 0.0
   },
+  "per_fold_reconciliation": {
+    "total_rows_checked": 96,
+    "matched_rows": 96,
+    "mismatched_rows": 0,
+    "max_mae_diff": 0.0
+  },
+  "per_product_reconciliation": {
+    "total_rows_checked": 156,
+    "matched_rows": 156,
+    "mismatched_rows": 0,
+    "max_mae_diff": 0.0
+  },
   "bog_reconciliation": {
     "total_rows_checked": 6,
     "matched_rows": 6,
@@ -31,8 +49,18 @@
     "max_brier_diff": 0.0,
     "max_log_loss_diff": 0.0
   },
+  "m3_m4_baseline_consistency": {
+    "checked": true,
+    "total_rows_checked": 8,
+    "matched_rows": 8,
+    "mismatched_rows": 0,
+    "max_mae_diff": 0.0,
+    "status": "MATCH"
+  },
   "artifacts": {
     "price_metrics_reconciliation_csv": "reports/t42/price_metrics_reconciliation.csv",
+    "price_per_fold_reconciliation_csv": "reports/t42/price_per_fold_reconciliation.csv",
+    "price_per_product_reconciliation_csv": "reports/t42/price_per_product_reconciliation.csv",
     "bog_metrics_reconciliation_csv": "reports/t42/bog_metrics_reconciliation.csv",
     "reconciliation_summary_json": "reports/t42/reconciliation_summary.json"
   }

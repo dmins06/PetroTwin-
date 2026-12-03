@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import sys
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,6 +19,72 @@ logger = logging.getLogger("petrotwin.monitoring.mlops")
 DEFAULT_MLOPS_CONFIG = Path("configs/mlops.yaml")
 
 
+class JsonLogFormatter(logging.Formatter):
+    """Format log records as single-line structured JSON."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload: dict[str, Any] = {
+            "ts_utc": datetime.now(UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        event = getattr(record, "event", None)
+        if event is not None:
+            payload["event"] = event
+        run_id = getattr(record, "run_id", None)
+        if run_id is not None:
+            payload["run_id"] = run_id
+        details = getattr(record, "details", None)
+        if isinstance(details, dict) and details:
+            payload["details"] = details
+        if record.exc_info:
+            payload["exception"] = self.formatException(record.exc_info)
+        return json.dumps(payload, ensure_ascii=False)
+
+
+def configure_mlops_logging(cfg: dict[str, Any]) -> logging.Logger:
+    """Configure structured JSON logging to file and stderr (keeping stdout clean)."""
+    log_cfg = cfg.get("logging", {})
+    level_name = str(log_cfg.get("level", "INFO")).upper()
+    level = getattr(logging, level_name, logging.INFO)
+    structured_json = bool(log_cfg.get("structured_json", True))
+    log_file = log_cfg.get("log_file")
+
+    mon_logger = logging.getLogger("petrotwin.monitoring")
+    mon_logger.setLevel(level)
+    mon_logger.propagate = False
+
+    # Close and replace any previously attached handlers to avoid duplicate lines across runs/tests
+    for existing in list(mon_logger.handlers):
+        mon_logger.removeHandler(existing)
+        try:
+            existing.close()
+        except OSError:
+            continue
+
+    formatter: logging.Formatter = (
+        JsonLogFormatter()
+        if structured_json
+        else logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+    )
+
+    stderr_handler = logging.StreamHandler(sys.stderr)
+    stderr_handler.setLevel(level)
+    stderr_handler.setFormatter(formatter)
+    mon_logger.addHandler(stderr_handler)
+
+    if log_file:
+        log_path = Path(log_file)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.FileHandler(log_path, encoding="utf-8")
+        file_handler.setLevel(level)
+        file_handler.setFormatter(formatter)
+        mon_logger.addHandler(file_handler)
+
+    return mon_logger
+
+
 def load_mlops_config(config_path: str | Path = DEFAULT_MLOPS_CONFIG) -> dict[str, Any]:
     """Load and validate MLOps configuration from YAML."""
     path = Path(config_path)
@@ -27,6 +94,8 @@ def load_mlops_config(config_path: str | Path = DEFAULT_MLOPS_CONFIG) -> dict[st
         cfg = yaml.safe_load(fh)
     if not isinstance(cfg, dict) or cfg.get("schema_version") != "petrotwin-mlops-v1":
         raise ValueError(f"Invalid MLOps config schema in {path}")
+    # Enforce non-auto-retrain invariant immediately at config load time
+    RetrainPolicyEvaluator.from_config(cfg)
     return cfg
 
 
@@ -73,9 +142,9 @@ class ModelPackageRegistry:
         manifest_path = Path(package_dir) / "manifest.json"
         if not manifest_path.exists():
             raise FileNotFoundError(f"Package manifest not found: {manifest_path}")
-        raw_bytes = manifest_path.read_bytes()
-        manifest = json.loads(raw_bytes.decode("utf-8"))
-        digest = hashlib.sha256(raw_bytes).hexdigest()
+        raw_text = manifest_path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        manifest = json.loads(raw_text)
+        digest = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
         return manifest, digest
 
     def register_and_promote(
@@ -177,6 +246,11 @@ class ModelPackageRegistry:
         return previous
 
 
+def compute_trigger_fingerprint(brent_fingerprint: str, fx_fingerprint: str) -> str:
+    """Compute a deterministic combined fingerprint for a (Brent, FX) market snapshot."""
+    return hashlib.sha256(f"{brent_fingerprint}|{fx_fingerprint}".encode()).hexdigest()[:16]
+
+
 @dataclass(frozen=True)
 class MarketSnapshot:
     brent_date: str | None
@@ -185,7 +259,16 @@ class MarketSnapshot:
     fx_date: str | None
     fx_value: float | None
     fx_fingerprint: str
+    trigger_fingerprint: str = ""
     captured_at_utc: str = field(default_factory=_utc_now_iso)
+
+    def __post_init__(self) -> None:
+        if not self.trigger_fingerprint:
+            object.__setattr__(
+                self,
+                "trigger_fingerprint",
+                compute_trigger_fingerprint(self.brent_fingerprint, self.fx_fingerprint),
+            )
 
 
 @dataclass(frozen=True)
@@ -296,23 +379,45 @@ class MarketChangeTrigger:
                 snapshot=snapshot,
             )
 
+        last_state = self.read_last_state()
+        if last_state is None:
+            snapshot_changed = ["brent", "fx"]
+        else:
+            snapshot_changed = []
+            if last_state.get("brent_fingerprint") != snapshot.brent_fingerprint:
+                snapshot_changed.append("brent")
+            if last_state.get("fx_fingerprint") != snapshot.fx_fingerprint:
+                snapshot_changed.append("fx")
+
         if explicit_changed_sources is not None:
             relevant = sorted(set(explicit_changed_sources).intersection({"brent", "fx"}))
-            if relevant:
+            if not relevant:
                 return TriggerDecision(
-                    should_trigger=True,
-                    changed_sources=relevant,
-                    reason=f"t14_event_changed_{'_and_'.join(relevant)}",
+                    should_trigger=False,
+                    changed_sources=[],
+                    reason="t14_event_no_brent_or_fx_change",
+                    snapshot=snapshot,
+                )
+
+            effective_changed = (
+                relevant
+                if last_state is None
+                else sorted(set(relevant).intersection(snapshot_changed))
+            )
+            if not effective_changed:
+                return TriggerDecision(
+                    should_trigger=False,
+                    changed_sources=[],
+                    reason="t14_event_duplicate_snapshot_skipped",
                     snapshot=snapshot,
                 )
             return TriggerDecision(
-                should_trigger=False,
-                changed_sources=[],
-                reason="t14_event_no_brent_or_fx_change",
+                should_trigger=True,
+                changed_sources=effective_changed,
+                reason=f"t14_event_changed_{'_and_'.join(effective_changed)}",
                 snapshot=snapshot,
             )
 
-        last_state = self.read_last_state()
         if last_state is None:
             return TriggerDecision(
                 should_trigger=True,
@@ -321,17 +426,11 @@ class MarketChangeTrigger:
                 snapshot=snapshot,
             )
 
-        changed: list[str] = []
-        if last_state.get("brent_fingerprint") != snapshot.brent_fingerprint:
-            changed.append("brent")
-        if last_state.get("fx_fingerprint") != snapshot.fx_fingerprint:
-            changed.append("fx")
-
-        if changed:
+        if snapshot_changed:
             return TriggerDecision(
                 should_trigger=True,
-                changed_sources=changed,
-                reason=f"market_data_changed_{'_and_'.join(changed)}",
+                changed_sources=snapshot_changed,
+                reason=f"market_data_changed_{'_and_'.join(snapshot_changed)}",
                 snapshot=snapshot,
             )
 

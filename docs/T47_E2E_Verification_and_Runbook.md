@@ -4,106 +4,93 @@
 
 | Field | Value |
 |---|---|
-| Task | T47 (Phase 5 · End-to-End Verification & Handover) |
-| Owner | M5 — Nguyễn Văn Sơn |
-| Collaborators | M1, M2, M3, M4 |
-| Dependencies | T14, T42, T46 |
-| Test Suites | `tests/unit/test_phase5_mlops_monitoring.py`, `tests/integration/test_phase5_e2e.py` |
+| Task | T47 (Phase 5 · End-to-End Verification & Operational Handover) |
+| Branch | `son-branch` |
+| Model Package | `artifacts/models/petrotwin-m4-v1` (`v1.0.0`, `roundtrip_verified = True`, `final_test_locked = True`, `production_ready = False`) |
+| Default Target Products | `gasoline_e10_ron95_iii`, `gasoline_e5_ron92_ii`, `diesel_0001s_v`, `diesel_005s_ii` |
+| Test Suites | `tests/integration/test_phase5_e2e.py`, `tests/unit/test_phase5_mlops_monitoring.py`, `tests/unit/test_t40_mlops_trigger.py`, `tests/unit/test_t41_forecast_monitoring_hardening.py`, `tests/unit/test_t42_independent_reconciliation.py`, `tests/unit/test_backend_xai_integrity.py`, `tests/unit/test_dashboard_client.py` |
 
 ---
 
-## 2. End-to-End Flow Verified
+## 2. Integrated End-to-End Architecture
 
 ```text
-T14 Market Data (Brent / USD-VND / Official Fuel Prices)
-  └─> T40 MarketChangeTrigger (triggers only on Brent/FX change; skips if unchanged)
-        └─> T35 Verified Model Package (petrotwin-m4-v1: SARIMAX primary, XGBoost backup, BOG prob/scenario, TreeSHAP)
-              └─> T41 ForecastLogStore (persists continuous intra-period snapshot + auto-reconciles actuals -> MAE/RMSE)
-                    └─> T42 Independent Metric Audit (24/24 price + 6/6 BOG MATCH, 0.0 max diff)
-                          └─> T44 FastAPI Backend (/health, /status, /api/v1/forecast, /history, /monitoring/metrics)
-                                └─> T46 Streamlit Dashboard (Time-series, 2 BOG scenarios + prob, 6-factor XAI, MAE/RMSE)
+T14 Scheduled Collection (.github/workflows/petrotwin-update.yml)
+  └─> petrotwin.collectors.runner (Brent, USD/VND, Domestic fuel)
+        └─> T40 petrotwin.monitoring.trigger_cli (file_lock + cycle fingerprint dedup + bounded retry)
+              ├─> Unchanged or lock busy -> Skip (0 duplicate forecasts)
+              └─> Brent OR FX OR Both changed -> Single batch via T35 Model Package (petrotwin-m4-v1)
+                    ├─> Price Forecast (primary: sarimax_tuned | backup: xgboost_tuned | fallback: naive_persistence)
+                    ├─> BOG Probability (logistic_regression, provisional calibration_verified=False)
+                    ├─> BOG Scenarios (Scenario 1 No-BOG vs Scenario 2 With-BOG)
+                    ├─> XAI Q1–Q6 (TreeSHAP when <2026; explicit status="unavailable" for >=2026 without timestamp fabrication)
+                    └─> T41 ForecastLogStore (SQLite / MySQL 005 hardening schema, immutable original forecast)
+                          └─> Official MOIT Price Publication -> Causal, Idempotent Reconciliation -> Live MAE/RMSE (by product/horizon/model_version)
+                                └─> T42 Independent Audit + T43/T44 FastAPI (/health, /ready, /status, /api/v1/*) + T45/T46 Streamlit Dashboard
 ```
 
 ---
 
-## 3. Step-by-Step Operational Runbook
+## 3. Operational Deployment & Runbook
 
-### 3.1 Environment Setup
-
-```powershell
+### 3.1 Environment & Dependencies
+```bash
 git checkout son-branch
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[models,api,dashboard,dev]"
+PYTHONPATH=.:src /usr/bin/python3.13 -m petrotwin.evaluation.independent_reconciliation
 ```
+> **Important Python Runtime Note**: The protected artifact `artifacts/models/petrotwin-m4-v1/requirements.json` pins `Python 3.13.15` (`scikit-learn 1.9.0`, `pandas 3.0.3`, `numpy 2.5.1`, `xgboost 3.4.1`, `shap 0.54.1`, `statsmodels 0.15.0`). On this host, `/usr/bin/python3.13` (`Python 3.13.15`) is the matching production/verification runtime (while `.venv` uses `Python 3.12.3` and triggers the `HTTP 503` readiness guard `Python version mismatch.` unless the package is explicitly rebuilt for 3.12). `.github/workflows/petrotwin-update.yml` is synchronized to `python-version: "3.13"` with an explicit `Verify Python 3.13 runtime alignment` step.
 
-### 3.2 Build Verified T35 Model Package (One-Time Local Step)
+### 3.2 Environment Variables & Secrets Management
+- Never hardcode secrets in repository files, YAML configs, or workflows.
+- **GitHub Actions / T14–T40 Pipeline Secrets**:
+  - `PETROTWIN_DB_HOST`, `PETROTWIN_DB_PORT`, `PETROTWIN_DB_NAME`, `PETROTWIN_DB_USER`, `PETROTWIN_DB_PASSWORD` (MySQL / TiDB publishing).
+  - `PETROTWIN_DISPATCH_TOKEN` (repository dispatch + `state/detector` updates).
+- **Local / Service Runtime Env Vars**:
+  - `PETROTWIN_MLOPS_CONFIG` (defaults to `configs/mlops.yaml`).
+  - `PETROTWIN_API_URL` (used by Streamlit dashboard; defaults to `http://127.0.0.1:8000`).
+  - `PETROTWIN_LOCK_DIR` (optional override for `petrotwin.collectors.locks` directory; defaults to `logs/locks/`).
 
-Binary `.joblib` artifacts are excluded from Git. Rebuild deterministically:
+### 3.3 Database Migrations (MySQL & SQLite)
+- **MySQL**: Apply additive migrations in chronological order (`001_initial_schema.sql` .. `004_forecast_monitoring.sql` → `005_forecast_monitoring_hardening.sql`). Migration `005` adds `latest_domestic_effective_at_local`, `input_snapshot_json`, `execution_duration_ms`, `trigger_fingerprint`, `error_metadata_json`, and creates `pipeline_execution_log` without modifying or deleting historical rows. *(Note: On MySQL 8.0, `ALTER TABLE ... ADD COLUMN` is not re-runnable idempotently without a migration tracker and commits DDL implicitly; apply once in staging.)*
+- **SQLite**: `ForecastLogStore` (`src/petrotwin/monitoring/forecast_log.py`) automatically runs non-destructive `PRAGMA table_info(forecast_log)` checks and additive `ALTER TABLE` upgrades at startup while preserving existing rows.
 
-```powershell
-python -m petrotwin.models.packaging.builder --config configs/model_package.yaml
-```
-
-Expected output: `T35 MODEL PACKAGE BUILD PASS` with 8 files under `artifacts/models/petrotwin-m4-v1/`.
-
-### 3.3 Run Independent Metric Reconciliation (T42)
-
-```powershell
-python -m petrotwin.evaluation.independent_reconciliation
-```
-
-Expected output: `"overall_status": "PASS"` (`reports/t42/reconciliation_summary.json`).
-
-### 3.4 Run Event-Driven Trigger Hook (T40 / T14 Integration)
-
-```powershell
-# Evaluate whether Brent or USD/VND changed and trigger forecast + log if changed:
-python -m petrotwin.monitoring.trigger_cli --reconcile
-
-# Dry-run check only (no side effects):
-python -m petrotwin.monitoring.trigger_cli --dry-run
-```
-
-### 3.5 Start FastAPI Backend (T44)
-
-```powershell
-uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
-
-- Interactive Swagger UI: `http://127.0.0.1:8000/docs`
-- Health check: `http://127.0.0.1:8000/health`
-
-### 3.6 Start Streamlit Dashboard (T46)
-
-In a second terminal (with `.venv` activated):
-
-```powershell
-streamlit run dashboard/app.py --server.port 8501
-```
-
-Open `http://localhost:8501` in your browser.
+### 3.4 Starting FastAPI & Streamlit
+1. **Backend (T44)**:
+   ```bash
+   PYTHONPATH=.:src /usr/bin/python3.13 -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+   ```
+   - Liveness: `GET /health`
+   - Readiness: `GET /ready` (returns `HTTP 200` only when `petrotwin-m4-v1` passes hash & dependency verification; returns `HTTP 503` otherwise)
+   - Full monitoring: `GET /status`, `GET /api/v1/monitoring/metrics`, `GET /api/v1/monitoring/reconciliation/history`
+2. **Dashboard (T46)**:
+   ```bash
+   PETROTWIN_API_URL=http://127.0.0.1:8000 PYTHONPATH=.:src /usr/bin/python3.13 -m streamlit run dashboard/app.py --server.port 8501
+   ```
+3. **Manual Trigger / Dry-Run / Reconciliation CLI**:
+   ```bash
+   PYTHONPATH=.:src /usr/bin/python3.13 -m petrotwin.monitoring.trigger_cli --dry-run
+   PYTHONPATH=.:src /usr/bin/python3.13 -m petrotwin.monitoring.trigger_cli --reconcile
+   ```
 
 ---
 
-## 4. Troubleshooting Guide
+## 4. Failure Diagnosis, Recovery & Rollback
 
-| Symptom | Root Cause | Resolution |
+| Failure Mode | Observable Signal | Root Cause & Immediate Recovery |
 |---|---|---|
-| `GET /health` returns `"status": "degraded"` and `"package_loaded": false` | `artifacts/models/petrotwin-m4-v1/` has not been built locally yet. | Run `python -m petrotwin.models.packaging.builder`. |
-| Dashboard shows connection error | FastAPI backend is not running or bound to a different port. | Start `uvicorn backend.app.main:app --port 8000` and confirm URL in sidebar. |
-| `POST /api/v1/forecast` returns `422` | Invalid input (e.g. `brent_usd_per_barrel <= 0` or forbidden target field). | Supply positive numeric Brent/FX values and valid `product_ids`. |
-| Live MAE/RMSE shows "Chờ giá thực tế" | Logged forecasts have not yet been matched to a newly published official MOIT price. | Click **Đối soát với giá điều hành mới nhất** in sidebar or `POST /api/v1/monitoring/reconcile` once new official prices are ingested. |
-| Model degradation after promoting a new version | Newly built package performs worse than baseline. | Execute `ModelPackageRegistry("artifacts/models/registry.json").rollback(reason="...")` and restart FastAPI. |
+| **Model package missing or Python/dep mismatch** | `GET /ready` returns `HTTP 503`; `/status` shows `load_error` | Rebuild package in target Python environment via `PYTHONPATH=.:src python3 -m petrotwin.models.packaging.builder` and restart FastAPI. |
+| **Concurrent trigger invocation** | `trigger_cli` exits `0` with `status="skipped_lock_busy"`, logged in `pipeline_execution_log` | Expected contention protection (`file_lock`); verify no stale hung process holds `logs/locks/forecast_trigger.lock`. |
+| **Transient inference / I/O error in trigger** | `pipeline_execution_log` shows `retry_count > 0` or `status="failed"`; `trigger_state.json` is NOT advanced | `trigger_cli` automatically retries transient errors (`RuntimeError`, `OSError`, `TimeoutError`, `ConnectionError`) up to `retry_max_attempts=3`. Re-running `trigger_cli` recovers automatically because `trigger_state.json` only advances on success. |
+| **Permanent configuration / bad input error** | `status="failed"` immediately (`retry_count=0`), HTTP `400`/`422` | Fix malformed input/config; `auto_retrain_on_new_data: false` prevents accidental model mutation. |
+| **Model regression after new package promotion** | Elevated live MAE/RMSE in `/api/v1/monitoring/metrics` or `RETRAIN_RECOMMENDED` alert | Roll back atomically:<br>`python3 -c 'from petrotwin.monitoring.mlops import ModelPackageRegistry; ModelPackageRegistry("artifacts/models/registry.json").rollback(reason="post_deploy_regression")'`<br>Then call `load_active_package()` / restart FastAPI. |
+| **2026 TreeSHAP unavailable** | `explanation.status="unavailable"` in `/api/v1/forecast` & warning banner in Dashboard Area 3 | Expected by design while T33/T35 `final_test >= 2026` lock is active in `XGBoostSHAPExplainer`; price forecast, BOG, and Q4–Q6 continue cleanly with zero fabricated SHAP values. |
 
 ---
 
-## 5. Demo Script (For Team Acceptance)
+## 5. Protected Asset & Data Integrity Verification
 
-1. Open `/health` and `/status` in Swagger UI (`http://127.0.0.1:8000/docs`) to show `petrotwin-m4-v1` loaded, freshness indicators, and `auto_retrain_allowed: false`.
-2. Open Streamlit (`http://localhost:8501`), select **Xăng RON 95-III**, adjust Brent or USD/VND in the sidebar, and click **🚀 Tạo dự báo ngay**.
-3. Walk through all 4 areas:
-   - **Area 2:** Compare Scenario 1 (No BOG) vs Scenario 2 (With BOG), delta, and `P(SPEND)` bar (highlighting the provisional caveat).
-   - **Area 1:** Inspect the time-series chart combining actual MOIT prices, continuous intra-period forecasts, and Brent/USD-VND movements.
-   - **Area 3:** Expand the 6 XAI explanation cards and TreeSHAP group contribution chart (highlighting non-causal interpretation).
-   - **Area 4:** Show `forecast_log` persistence and the T42 independent reconciliation tab (`24/24 MATCH`, `0.0` diff).
+Before promoting or shipping changes, confirm:
+1. `data/` and locked `final_test` (`>= 2026-01-01`) remain unmodified (`git status --porcelain data/` is clean).
+2. M3/M4 benchmark artifacts (`reports/t30`, `reports/t31`, `reports/t32`, `reports/t32b`, `reports/t34`, `reports/t35`) remain valid and `PYTHONPATH=.:src /usr/bin/python3.13 -m petrotwin.evaluation.independent_reconciliation` returns `"overall_status": "PASS"` (`0.0` max MAE/RMSE/Brier diff).
+3. `configs/mlops.yaml` enforces `auto_retrain_on_new_data: false`.
+4. All 5 E2E test functions covering 12 operational scenarios in `tests/integration/test_phase5_e2e.py` pass on `/usr/bin/python3.13` without weak or skipped assertions.

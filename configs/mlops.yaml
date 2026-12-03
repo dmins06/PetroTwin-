@@ -18,15 +18,18 @@ data:
 
 trigger:
   state_path: artifacts/monitoring/trigger_state.json
+  lock_name: forecast_trigger
+  retry_max_attempts: 3
+  retry_backoff_seconds: 1.0
   watched_sources:
     - brent
     - fx
   skip_when_unchanged: true
   default_products:
-    - gasoline_ron95_iii
+    - gasoline_e10_ron95_iii
     - gasoline_e5_ron92_ii
+    - diesel_0001s_v
     - diesel_005s_ii
-    - kerosene_ko
 
 retrain_policy:
   auto_retrain_on_new_data: false
@@ -46,3 +49,4 @@ monitoring:
 logging:
   level: INFO
   log_file: artifacts/monitoring/mlops.log
+  structured_json: true

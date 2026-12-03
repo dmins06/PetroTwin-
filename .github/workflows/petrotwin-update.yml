@@ -65,13 +65,43 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           cache: pip
+
+      - name: Verify Python 3.13 runtime alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python --version
+          python - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          major, minor, micro = sys.version_info[:3]
+          if (major, minor) != (3, 13):
+              raise SystemExit(
+                  f"Expected Python 3.13.x runtime for petrotwin-m4-v1 compatibility, got {major}.{minor}.{micro}"
+              )
+          req_path = Path("artifacts/models/petrotwin-m4-v1/requirements.json")
+          if req_path.exists():
+              req = json.loads(req_path.read_text(encoding="utf-8"))
+              expected = req.get("python_version")
+              actual = f"{major}.{minor}.{micro}"
+              print(f"Runtime check: actual={actual}, package_requirements={expected}")
+              if expected and expected != actual:
+                  print(
+                      f"::warning::Patch version differs from package requirements.json ({actual} != {expected}); "
+                      "verify_dependencies() in load_model_package() remains enforced without bypass."
+                  )
+          else:
+              print(f"Runtime check: Python {major}.{minor}.{micro} active (package artifact not bundled in git checkout).")
+          PY
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[collectors,mysql]"
+          python -m pip install -e ".[collectors,mysql,models]"
 
       - name: Validate database configuration
         shell: bash
@@ -103,6 +133,29 @@ jobs:
             fi
           fi
           python -m petrotwin.collectors.runner ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+
+      - name: Run T40 forecast trigger and T41 reconciliation
+        shell: bash
+        env:
+          PYTHONPATH: "src:."
+          CHANGED_SOURCES: ${{ toJSON(github.event.client_payload.changed_sources) }}
+        run: |
+          set -euo pipefail
+          TRIGGER_ARGS=(--reconcile)
+          if [ "${GITHUB_EVENT_NAME}" = "repository_dispatch" ]; then
+            mapfile -t PARSED_SOURCES < <(python3 - <<'PY'
+          import json, os
+          raw = os.environ.get("CHANGED_SOURCES", "[]")
+          sources = json.loads(raw) if raw and raw != "null" else []
+          for src in sources:
+              print(src)
+          PY
+            )
+            if [ "${#PARSED_SOURCES[@]}" -gt 0 ]; then
+              TRIGGER_ARGS+=(--changed-sources "${PARSED_SOURCES[@]}")
+            fi
+          fi
+          python -m petrotwin.monitoring.trigger_cli "${TRIGGER_ARGS[@]}"
 
       - name: Commit updated tracked raw data
         shell: bash

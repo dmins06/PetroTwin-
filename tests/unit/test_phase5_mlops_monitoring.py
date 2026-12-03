@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -126,6 +127,7 @@ def test_t41_forecast_log_and_actual_reconciliation(tmp_path: Path) -> None:
 
     r1 = ForecastLogRecord.create(
         batch_id="b1",
+        forecasted_at_utc="2026-01-06T12:00:00+00:00",
         target_effective_at_local="2026-01-08 15:00:00+07:00",
         product_id="gasoline_ron95_iii",
         package_id="petrotwin-m4-v1",
@@ -202,6 +204,7 @@ def test_t41_freshness_check(tmp_path: Path) -> None:
         brent_csv=brent,
         fx_csv=tmp_path / "missing_fx.csv",
         domestic_csv=tmp_path / "missing_dom.csv",
+        reference_now_utc=datetime(2026, 12, 2, tzinfo=UTC),
     )
     assert report["sources"]["brent"]["status"] == "fresh"
     assert report["sources"]["fx"]["status"] == "missing"

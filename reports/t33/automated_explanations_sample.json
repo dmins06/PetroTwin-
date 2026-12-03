@@ -22,19 +22,30 @@
       "max_spearman_rho": 0.8829
     },
     "specification_status": {
-      "verified_questions": [
+      "original_verified_questions": [
         "q1_brent_impact",
         "q2_usd_vnd_impact",
         "q3_historical_price_impact",
         "q4_bog_usage_reason",
         "q5_scenario_difference"
       ],
-      "unresolved_questions": [
-        "q6_unresolved_specification"
+      "supplementary_questions": [
+        "q6_reliability_and_limitations"
       ],
-      "verified_count": 5,
-      "unresolved_count": 1,
-      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference",
+        "q6_reliability_and_limitations"
+      ],
+      "unresolved_questions": [],
+      "verified_count": 6,
+      "unresolved_count": 0,
+      "q6_spec_source": "supplementary_specification",
+      "q6_spec_doc": "docs/T33_Q6_Specification.md",
+      "t33_completion_status": "DONE_WITH_SUPPLEMENTARY_Q6"
     },
     "answers": {
       "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -361.28 VND/lít (biến nổi bật: brent_usd_per_barrel = -445.44 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
@@ -42,7 +53,7 @@
       "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -1645.45 VND/lít (biến nổi bật: price_value_lag_1 = -1564.14 VND/lít).",
       "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
       "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 17,563.1 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
-      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+      "q6_reliability_and_limitations": "Chế độ mô hình giá: dự báo trực tiếp (không dùng fallback). Độ mới dữ liệu: chưa có cờ kiểm tra độ mới dữ liệu. Hỗ trợ lịch sử BOG: Kịch bản 2 (Có BOG) không khả dụng do thiếu lịch sử chi quỹ đủ mẫu. Hiệu chuẩn xác suất BOG: chưa được kiểm chứng độc lập (calibration_verified=False, trạng thái provisional). TreeSHAP khả dụng; độ ổn định xếp hạng giữa các fold expanding (Spearman trung bình) = 0.8008. Giới hạn: SHAP chỉ phản ánh mức đóng góp đặc trưng trong mô hình (không phải quan hệ nhân quả), và tóm tắt này không phải khoảng tin cậy hay độ bất định thống kê đã hiệu chuẩn."
     }
   },
   {
@@ -68,19 +79,30 @@
       "max_spearman_rho": 0.8829
     },
     "specification_status": {
-      "verified_questions": [
+      "original_verified_questions": [
         "q1_brent_impact",
         "q2_usd_vnd_impact",
         "q3_historical_price_impact",
         "q4_bog_usage_reason",
         "q5_scenario_difference"
       ],
-      "unresolved_questions": [
-        "q6_unresolved_specification"
+      "supplementary_questions": [
+        "q6_reliability_and_limitations"
       ],
-      "verified_count": 5,
-      "unresolved_count": 1,
-      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference",
+        "q6_reliability_and_limitations"
+      ],
+      "unresolved_questions": [],
+      "verified_count": 6,
+      "unresolved_count": 0,
+      "q6_spec_source": "supplementary_specification",
+      "q6_spec_doc": "docs/T33_Q6_Specification.md",
+      "t33_completion_status": "DONE_WITH_SUPPLEMENTARY_Q6"
     },
     "answers": {
       "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -328.39 VND/lít (biến nổi bật: brent_usd_per_barrel = -433.88 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
@@ -88,7 +110,7 @@
       "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -2236.03 VND/lít (biến nổi bật: price_value_lag_1 = -2155.11 VND/lít).",
       "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
       "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 16,971.4 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
-      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+      "q6_reliability_and_limitations": "Chế độ mô hình giá: dự báo trực tiếp (không dùng fallback). Độ mới dữ liệu: chưa có cờ kiểm tra độ mới dữ liệu. Hỗ trợ lịch sử BOG: Kịch bản 2 (Có BOG) không khả dụng do thiếu lịch sử chi quỹ đủ mẫu. Hiệu chuẩn xác suất BOG: chưa được kiểm chứng độc lập (calibration_verified=False, trạng thái provisional). TreeSHAP khả dụng; độ ổn định xếp hạng giữa các fold expanding (Spearman trung bình) = 0.8008. Giới hạn: SHAP chỉ phản ánh mức đóng góp đặc trưng trong mô hình (không phải quan hệ nhân quả), và tóm tắt này không phải khoảng tin cậy hay độ bất định thống kê đã hiệu chuẩn."
     }
   },
   {
@@ -114,19 +136,30 @@
       "max_spearman_rho": 0.8829
     },
     "specification_status": {
-      "verified_questions": [
+      "original_verified_questions": [
         "q1_brent_impact",
         "q2_usd_vnd_impact",
         "q3_historical_price_impact",
         "q4_bog_usage_reason",
         "q5_scenario_difference"
       ],
-      "unresolved_questions": [
-        "q6_unresolved_specification"
+      "supplementary_questions": [
+        "q6_reliability_and_limitations"
       ],
-      "verified_count": 5,
-      "unresolved_count": 1,
-      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference",
+        "q6_reliability_and_limitations"
+      ],
+      "unresolved_questions": [],
+      "verified_count": 6,
+      "unresolved_count": 0,
+      "q6_spec_source": "supplementary_specification",
+      "q6_spec_doc": "docs/T33_Q6_Specification.md",
+      "t33_completion_status": "DONE_WITH_SUPPLEMENTARY_Q6"
     },
     "answers": {
       "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -357.15 VND/lít (biến nổi bật: brent_usd_per_barrel = -443.94 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
@@ -134,7 +167,7 @@
       "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -929.81 VND/lít (biến nổi bật: price_value_lag_1 = -920.70 VND/lít).",
       "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
       "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 18,383.7 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
-      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+      "q6_reliability_and_limitations": "Chế độ mô hình giá: dự báo trực tiếp (không dùng fallback). Độ mới dữ liệu: chưa có cờ kiểm tra độ mới dữ liệu. Hỗ trợ lịch sử BOG: Kịch bản 2 (Có BOG) không khả dụng do thiếu lịch sử chi quỹ đủ mẫu. Hiệu chuẩn xác suất BOG: chưa được kiểm chứng độc lập (calibration_verified=False, trạng thái provisional). TreeSHAP khả dụng; độ ổn định xếp hạng giữa các fold expanding (Spearman trung bình) = 0.8008. Giới hạn: SHAP chỉ phản ánh mức đóng góp đặc trưng trong mô hình (không phải quan hệ nhân quả), và tóm tắt này không phải khoảng tin cậy hay độ bất định thống kê đã hiệu chuẩn."
     }
   },
   {
@@ -160,19 +193,30 @@
       "max_spearman_rho": 0.8829
     },
     "specification_status": {
-      "verified_questions": [
+      "original_verified_questions": [
         "q1_brent_impact",
         "q2_usd_vnd_impact",
         "q3_historical_price_impact",
         "q4_bog_usage_reason",
         "q5_scenario_difference"
       ],
-      "unresolved_questions": [
-        "q6_unresolved_specification"
+      "supplementary_questions": [
+        "q6_reliability_and_limitations"
       ],
-      "verified_count": 5,
-      "unresolved_count": 1,
-      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference",
+        "q6_reliability_and_limitations"
+      ],
+      "unresolved_questions": [],
+      "verified_count": 6,
+      "unresolved_count": 0,
+      "q6_spec_source": "supplementary_specification",
+      "q6_spec_doc": "docs/T33_Q6_Specification.md",
+      "t33_completion_status": "DONE_WITH_SUPPLEMENTARY_Q6"
     },
     "answers": {
       "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -395.33 VND/lít (biến nổi bật: brent_usd_per_barrel = -502.67 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
@@ -180,7 +224,7 @@
       "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -414.48 VND/lít (biến nổi bật: price_value_lag_1 = -404.27 VND/lít).",
       "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
       "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 19,016.5 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
-      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+      "q6_reliability_and_limitations": "Chế độ mô hình giá: dự báo trực tiếp (không dùng fallback). Độ mới dữ liệu: chưa có cờ kiểm tra độ mới dữ liệu. Hỗ trợ lịch sử BOG: Kịch bản 2 (Có BOG) không khả dụng do thiếu lịch sử chi quỹ đủ mẫu. Hiệu chuẩn xác suất BOG: chưa được kiểm chứng độc lập (calibration_verified=False, trạng thái provisional). TreeSHAP khả dụng; độ ổn định xếp hạng giữa các fold expanding (Spearman trung bình) = 0.8008. Giới hạn: SHAP chỉ phản ánh mức đóng góp đặc trưng trong mô hình (không phải quan hệ nhân quả), và tóm tắt này không phải khoảng tin cậy hay độ bất định thống kê đã hiệu chuẩn."
     }
   },
   {
@@ -206,19 +250,30 @@
       "max_spearman_rho": 0.8829
     },
     "specification_status": {
-      "verified_questions": [
+      "original_verified_questions": [
         "q1_brent_impact",
         "q2_usd_vnd_impact",
         "q3_historical_price_impact",
         "q4_bog_usage_reason",
         "q5_scenario_difference"
       ],
-      "unresolved_questions": [
-        "q6_unresolved_specification"
+      "supplementary_questions": [
+        "q6_reliability_and_limitations"
       ],
-      "verified_count": 5,
-      "unresolved_count": 1,
-      "t33_completion_status": "PARTIALLY_COMPLETE_BLOCKED"
+      "verified_questions": [
+        "q1_brent_impact",
+        "q2_usd_vnd_impact",
+        "q3_historical_price_impact",
+        "q4_bog_usage_reason",
+        "q5_scenario_difference",
+        "q6_reliability_and_limitations"
+      ],
+      "unresolved_questions": [],
+      "verified_count": 6,
+      "unresolved_count": 0,
+      "q6_spec_source": "supplementary_specification",
+      "q6_spec_doc": "docs/T33_Q6_Specification.md",
+      "t33_completion_status": "DONE_WITH_SUPPLEMENTARY_Q6"
     },
     "answers": {
       "q1_brent_impact": "Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình -395.66 VND/lít (biến nổi bật: brent_usd_per_barrel = -477.93 VND/lít). Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả.",
@@ -226,7 +281,7 @@
       "q3_historical_price_impact": "Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình -1639.79 VND/lít (biến nổi bật: price_value_lag_1 = -1565.47 VND/lít).",
       "q4_bog_usage_reason": "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này (lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost).",
       "q5_scenario_difference": "Giá dự báo tham chiếu (Không BOG) = 17,372.0 VND/lít; Kịch bản 2 (Có BOG) chưa khả dụng do thiếu lịch sử chi quỹ đủ mẫu cho sản phẩm này.",
-      "q6_unresolved_specification": "NOT VERIFIED — Tài liệu đặc tả gốc của dự án không định nghĩa tường minh câu hỏi thứ 6 (bảng yêu cầu chỉ liệt kê 5 nhóm: Brent, USD/VND, lịch sử giá, lý do dùng BOG, chênh lệch 2 kịch bản). Bổ sung ghi chú kiểm soát: Độ ổn định xếp hạng SHAP giữa các fold expanding: Spearman trung bình = 0.8008."
+      "q6_reliability_and_limitations": "Chế độ mô hình giá: dự báo trực tiếp (không dùng fallback). Độ mới dữ liệu: chưa có cờ kiểm tra độ mới dữ liệu. Hỗ trợ lịch sử BOG: Kịch bản 2 (Có BOG) không khả dụng do thiếu lịch sử chi quỹ đủ mẫu. Hiệu chuẩn xác suất BOG: chưa được kiểm chứng độc lập (calibration_verified=False, trạng thái provisional). TreeSHAP khả dụng; độ ổn định xếp hạng giữa các fold expanding (Spearman trung bình) = 0.8008. Giới hạn: SHAP chỉ phản ánh mức đóng góp đặc trưng trong mô hình (không phải quan hệ nhân quả), và tóm tắt này không phải khoảng tin cậy hay độ bất định thống kê đã hiệu chuẩn."
     }
   }
 ]
