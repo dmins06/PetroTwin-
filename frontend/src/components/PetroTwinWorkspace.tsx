@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { petroTwinApi, PetroTwinApiError } from "@/lib/api";
 import {
@@ -38,7 +39,7 @@ import {
   LoadingPanel,
   StaleDataBanner,
 } from "./StatePanels";
-import { NAV_ITEMS, type SectionId, TradingSidebar } from "./TradingSidebar";
+import { type SectionId, TradingSidebar } from "./TradingSidebar";
 import { XaiPanel } from "./XaiPanel";
 
 function loggedRowToForecastItem(row: LoggedForecastRow): ProductForecastItem {
@@ -116,7 +117,6 @@ export function PetroTwinWorkspace() {
   const [brentOverride, setBrentOverride] = useState<string>("");
   const [fxOverride, setFxOverride] = useState<string>("");
   const [persistToLog, setPersistToLog] = useState<boolean>(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [forecasting, setForecasting] = useState(false);
@@ -281,12 +281,20 @@ export function PetroTwinWorkspace() {
 
   const selectedUnit =
     productsData?.products.find((p) => p.product_id === selectedProduct)?.unit_code ?? "VND/liter";
+  const selectedProductMeta =
+    productsData?.products.find((p) => p.product_id === selectedProduct) ?? null;
   const freshnessSources = metricsData?.freshness?.sources ?? statusData?.freshness?.sources ?? {};
   const anyStale = Boolean(metricsData?.freshness?.any_stale ?? health?.any_data_stale);
-  const currentNav = NAV_ITEMS.find((i) => i.id === section);
+
+  const forecastDeltaNoBog =
+    activeForecast &&
+    selectedProductMeta?.latest_price !== null &&
+    selectedProductMeta?.latest_price !== undefined
+      ? activeForecast.scenario_no_bog.predicted_price - selectedProductMeta.latest_price
+      : null;
 
   return (
-    <div className="min-h-screen bg-[#050505] text-white lg:flex">
+    <div className="min-h-screen bg-[#07080a] text-zinc-100 lg:flex">
       <TradingSidebar
         section={section}
         onSelect={setSection}
@@ -296,49 +304,55 @@ export function PetroTwinWorkspace() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Trading Terminal Header */}
-        <header className="sticky top-0 z-20 border-b border-[#262626] bg-[#080808]/95 backdrop-blur">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:px-6">
+        {/* Clean Top Header Bar */}
+        <header className="sticky top-0 z-20 border-b border-white/[0.07] bg-[#07080a]/95 backdrop-blur">
+          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen((v) => !v)}
-                className="border border-[#262626] bg-[#101010] px-2.5 py-1 font-mono text-[11px] uppercase text-white lg:hidden"
-              >
-                {mobileMenuOpen ? "Close" : "Menu"}
-              </button>
+              <div className="overflow-hidden rounded-md bg-black px-1.5 py-0.5 lg:hidden">
+                <Image
+                  src="/petrotwin-logo.jpg"
+                  alt="PetroTwin"
+                  width={90}
+                  height={60}
+                  priority
+                  className="h-8 w-auto object-contain"
+                />
+              </div>
               <div>
-                <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                  <span>{currentNav?.group}</span>
-                  <span>/</span>
-                  <span className="text-white">{currentNav?.label}</span>
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#A1A1AA]">
-                  <span>
-                    DATA:{" "}
-                    <strong className={anyStale ? "text-amber-400" : "text-emerald-400"}>
-                      {anyStale ? "STALE" : "FRESH"}
-                    </strong>
+                <h1 className="text-base font-semibold tracking-tight text-white sm:text-lg">
+                  Tổng quan
+                </h1>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-zinc-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        readyInfo?.ok ? "bg-emerald-400" : "bg-red-400"
+                      }`}
+                    />
+                    {readyInfo ? (readyInfo.ok ? "API sẵn sàng" : `API lỗi ${readyInfo.status}`) : "Đang kết nối"}
                   </span>
-                  <span>
-                    API:{" "}
-                    <strong className={readyInfo?.ok ? "text-emerald-400" : "text-red-400"}>
-                      {readyInfo ? (readyInfo.ok ? "READY" : `ERR ${readyInfo.status}`) : "..."}
-                    </strong>
+                  <span className="text-zinc-600">·</span>
+                  <span className={anyStale ? "text-amber-400" : "text-emerald-400"}>
+                    {anyStale ? "Có nguồn dữ liệu cũ" : "Dữ liệu mới"}
                   </span>
-                  <span className="hidden sm:inline">
-                    UPDATED: {formatShortTime(lastUpdated)} UTC
-                  </span>
+                  {lastUpdated && (
+                    <>
+                      <span className="hidden text-zinc-600 sm:inline">·</span>
+                      <span className="hidden tabular-nums sm:inline">
+                        Cập nhật {formatShortTime(lastUpdated)} UTC
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <select
-                aria-label="Select fuel product"
+                aria-label="Chọn mặt hàng xăng dầu"
                 value={selectedProduct}
                 onChange={(e) => setSelectedProduct(e.target.value)}
-                className="border border-[#262626] bg-[#101010] px-2.5 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                className="rounded-lg border border-white/[0.1] bg-[#0e1014] px-3 py-2 text-xs font-medium text-zinc-100 transition hover:border-white/25 focus:border-white focus:outline-none sm:text-sm"
               >
                 {TARGET_PRODUCTS.map((pid) => (
                   <option key={pid} value={pid}>
@@ -348,47 +362,25 @@ export function PetroTwinWorkspace() {
               </select>
 
               <select
-                aria-label="Select model role"
+                aria-label="Chọn mô hình dự báo"
                 value={modelRole}
                 onChange={(e) => setModelRole(e.target.value as "primary" | "backup")}
-                className="border border-[#262626] bg-[#101010] px-2.5 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                className="rounded-lg border border-white/[0.1] bg-[#0e1014] px-3 py-2 text-xs font-medium text-zinc-100 transition hover:border-white/25 focus:border-white focus:outline-none sm:text-sm"
               >
-                <option value="primary">PRIMARY · SARIMAX</option>
-                <option value="backup">BACKUP · XGBOOST</option>
+                <option value="primary">SARIMAX (Chính)</option>
+                <option value="backup">XGBoost (Dự phòng)</option>
               </select>
 
               <button
                 type="button"
                 disabled={forecasting || loading}
                 onClick={() => void runLiveForecast()}
-                className="border border-white bg-white px-3.5 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-black transition hover:bg-[#d4d4d8] disabled:opacity-50"
+                className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50 sm:text-sm"
               >
-                {forecasting ? "RUNNING..." : "RUN FORECAST"}
+                {forecasting ? "Đang chạy..." : "Chạy dự báo"}
               </button>
             </div>
           </div>
-
-          {mobileMenuOpen && (
-            <div className="grid grid-cols-2 gap-1 border-t border-[#262626] bg-[#080808] p-2.5 sm:grid-cols-3 lg:hidden">
-              {NAV_ITEMS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setSection(item.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`border px-2.5 py-1.5 text-left font-mono text-[11px] ${
-                    section === item.id
-                      ? "border-white bg-white font-semibold text-black"
-                      : "border-[#262626] bg-[#101010] text-[#A1A1AA]"
-                  }`}
-                >
-                  {item.code} {item.label}
-                </button>
-              ))}
-            </div>
-          )}
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 p-4 lg:p-6">
@@ -399,46 +391,101 @@ export function PetroTwinWorkspace() {
             <LoadingPanel />
           ) : (
             <>
-              {/* 01 · OVERVIEW */}
+              {/* OVERVIEW — Chart-First Layout */}
               {section === "overview" && (
                 <section className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {targetProductsMeta.map((p) =>
-                      p ? (
-                        <MetricCard
+                  {/* Compact Secondary Context Bar: Market inputs + Model + Status */}
+                  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-white/[0.06] bg-[#0e1014] px-4 py-2.5 text-xs sm:text-sm">
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-zinc-400">Brent</span>
+                        <span className="font-semibold tabular-nums text-white">
+                          {productsData?.latest_market.brent_usd_per_barrel !== null &&
+                          productsData?.latest_market.brent_usd_per_barrel !== undefined
+                            ? `${productsData.latest_market.brent_usd_per_barrel} USD/bbl`
+                            : "Chưa có dữ liệu"}
+                        </span>
+                        {productsData?.latest_market.brent_observation_date && (
+                          <span className="text-xs text-zinc-500">
+                            ({productsData.latest_market.brent_observation_date})
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-zinc-400">USD/VND</span>
+                        <span className="font-semibold tabular-nums text-white">
+                          {productsData?.latest_market.usd_vnd_rate !== null &&
+                          productsData?.latest_market.usd_vnd_rate !== undefined
+                            ? `${productsData.latest_market.usd_vnd_rate.toLocaleString("vi-VN")} VND`
+                            : "Chưa có dữ liệu"}
+                        </span>
+                        {productsData?.latest_market.fx_observation_date && (
+                          <span className="text-xs text-zinc-500">
+                            ({productsData.latest_market.fx_observation_date})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+                      <span>
+                        Mô hình:{" "}
+                        <strong className="font-medium text-zinc-200">
+                          {modelRole === "primary"
+                            ? (health?.primary_model_version ?? "SARIMAX")
+                            : (health?.backup_model_version ?? "XGBoost")}
+                        </strong>
+                      </span>
+                      <span>
+                        Gói:{" "}
+                        <strong className="font-medium text-zinc-200">
+                          {health?.package_id ?? "—"}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Compact Product Selector Strip */}
+                  <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                    {targetProductsMeta.map((p) => {
+                      if (!p) return null;
+                      const isActive = p.product_id === selectedProduct;
+                      return (
+                        <button
                           key={p.product_id}
-                          label={PRODUCT_LABELS[p.product_id] ?? p.product_id}
-                          value={formatVnd(p.latest_price, p.unit_code)}
-                          sublabel={`Latest: ${formatShortTime(p.latest_effective_at_local).slice(0, 10)}`}
-                          badge={p.product_id === selectedProduct ? "ACTIVE" : undefined}
-                        />
-                      ) : null
-                    )}
+                          type="button"
+                          onClick={() => setSelectedProduct(p.product_id)}
+                          aria-pressed={isActive}
+                          className={`rounded-xl px-4 py-3 text-left transition ${
+                            isActive
+                              ? "border border-white/25 bg-white/[0.08]"
+                              : "border border-white/[0.06] bg-[#0e1014] hover:border-white/15 hover:bg-white/[0.04]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-medium text-zinc-300">
+                              {PRODUCT_LABELS[p.product_id] ?? p.product_id}
+                            </span>
+                            {isActive && (
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
+                            )}
+                          </div>
+                          <div className="mt-1.5 text-base font-semibold tabular-nums text-white sm:text-lg">
+                            {formatVnd(p.latest_price, "")}
+                            <span className="ml-1 text-xs font-normal text-zinc-400">
+                              {p.unit_code}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-xs text-zinc-500">
+                            Hiệu lực: {formatShortTime(p.latest_effective_at_local).slice(0, 10)}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <MetricCard
-                      label="Brent Crude (EIA/FRED)"
-                      value={`${productsData?.latest_market.brent_usd_per_barrel ?? "—"} USD/bbl`}
-                      sublabel={`Obs: ${productsData?.latest_market.brent_observation_date ?? "—"}`}
-                    />
-                    <MetricCard
-                      label="USD / VND (SBV · Algolab)"
-                      value={`${productsData?.latest_market.usd_vnd_rate?.toLocaleString("vi-VN") ?? "—"} VND`}
-                      sublabel={`Obs: ${productsData?.latest_market.fx_observation_date ?? "—"}`}
-                    />
-                    <MetricCard
-                      label="Active Model Package"
-                      value={health?.package_id ?? "—"}
-                      sublabel={`Primary: ${health?.primary_model_version ?? "—"}`}
-                    />
-                    <MetricCard
-                      label="Retrain Governance"
-                      value="MANUAL ONLY"
-                      sublabel="auto_retrain_on_new_data: false"
-                    />
-                  </div>
-
+                  {/* HERO: Main Interactive 4-Series Price Chart */}
                   <PriceChart
                     official={historyData?.official_actuals ?? []}
                     forecasts={historyData?.continuous_forecasts ?? []}
@@ -446,6 +493,137 @@ export function PetroTwinWorkspace() {
                     unitCode={selectedUnit}
                     productLabel={PRODUCT_LABELS[selectedProduct] ?? selectedProduct}
                   />
+
+                  {/* Compact Forecast Snapshot & Optional Overrides */}
+                  <div className="rounded-2xl border border-white/[0.07] bg-[#0e1014] p-4 sm:p-5">
+                    {activeForecast ? (
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div>
+                          <div className="text-xs text-zinc-400">Dự báo không BOG</div>
+                          <div className="mt-1 flex items-baseline gap-2">
+                            <span className="text-xl font-semibold tabular-nums text-white">
+                              {formatVnd(
+                                activeForecast.scenario_no_bog.predicted_price,
+                                activeForecast.unit_code
+                              )}
+                            </span>
+                            {forecastDeltaNoBog !== null && (
+                              <span
+                                className={`text-xs font-medium tabular-nums ${
+                                  forecastDeltaNoBog > 0
+                                    ? "text-emerald-400"
+                                    : forecastDeltaNoBog < 0
+                                      ? "text-red-400"
+                                      : "text-zinc-400"
+                                }`}
+                              >
+                                {forecastDeltaNoBog > 0 ? "+" : ""}
+                                {Math.round(forecastDeltaNoBog).toLocaleString("vi-VN")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 text-xs text-zinc-500">
+                            Kỳ mục tiêu: {formatShortTime(activeForecast.target_effective_at_local)}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-xs text-zinc-400">Dự báo có BOG</div>
+                          <div className="mt-1 text-xl font-semibold tabular-nums text-white">
+                            {activeForecast.scenario_with_bog.available &&
+                            activeForecast.scenario_with_bog.predicted_price !== null
+                              ? formatVnd(
+                                  activeForecast.scenario_with_bog.predicted_price,
+                                  activeForecast.unit_code
+                                )
+                              : "Chưa có dữ liệu"}
+                          </div>
+                          <div className="mt-1 text-xs text-zinc-500">
+                            {activeForecast.scenario_with_bog.available
+                              ? `Chênh lệch kịch bản: ${formatDelta(activeForecast.scenario_with_bog.scenario_delta, activeForecast.unit_code)}`
+                              : "Quỹ BOG chưa kích hoạt cho kỳ này"}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-xs text-zinc-400">Xác suất chi Quỹ BOG</div>
+                          <div className="mt-1 flex items-baseline gap-2">
+                            <span className="text-xl font-semibold tabular-nums text-white">
+                              {formatPct(activeForecast.bog_probability.p_spend)}
+                            </span>
+                            <span className="rounded bg-white/[0.06] px-2 py-0.5 text-xs text-zinc-300">
+                              {activeForecast.bog_probability.predicted_label ?? "N/A"}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-xs text-zinc-500">
+                            Ngưỡng quyết định: {activeForecast.bog_probability.threshold.toFixed(2)}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-zinc-400">
+                        <span>
+                          Nhấn <strong className="font-medium text-white">Chạy dự báo</strong> ở thanh
+                          trên để xem kết quả dự báo không BOG, dự báo có BOG và xác suất Quỹ BOG.
+                        </span>
+                      </div>
+                    )}
+
+                    <details className="mt-4 border-t border-white/[0.06] pt-3">
+                      <summary className="cursor-pointer select-none text-xs font-medium text-zinc-400 hover:text-zinc-200">
+                        Tùy chọn tham số đầu vào (Brent / USD-VND tùy chỉnh &amp; lưu nhật ký)
+                      </summary>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                        <div>
+                          <label
+                            htmlFor="overview-brent-override"
+                            className="block text-xs text-zinc-400"
+                          >
+                            Brent tùy chỉnh (USD/bbl)
+                          </label>
+                          <input
+                            id="overview-brent-override"
+                            type="number"
+                            step="0.1"
+                            placeholder={String(
+                              productsData?.latest_market.brent_usd_per_barrel ?? ""
+                            )}
+                            value={brentOverride}
+                            onChange={(e) => setBrentOverride(e.target.value)}
+                            className="mt-1 w-full rounded-lg border border-white/[0.1] bg-[#07080a] px-3 py-1.5 text-sm text-white focus:border-white focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="overview-fx-override"
+                            className="block text-xs text-zinc-400"
+                          >
+                            USD/VND tùy chỉnh
+                          </label>
+                          <input
+                            id="overview-fx-override"
+                            type="number"
+                            step="1"
+                            placeholder={String(productsData?.latest_market.usd_vnd_rate ?? "")}
+                            value={fxOverride}
+                            onChange={(e) => setFxOverride(e.target.value)}
+                            className="mt-1 w-full rounded-lg border border-white/[0.1] bg-[#07080a] px-3 py-1.5 text-sm text-white focus:border-white focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex items-end pb-1">
+                          <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                            <input
+                              type="checkbox"
+                              checked={persistToLog}
+                              onChange={(e) => setPersistToLog(e.target.checked)}
+                              className="h-4 w-4 accent-white"
+                            />
+                            Lưu kết quả vào nhật ký dự báo
+                          </label>
+                        </div>
+                      </div>
+                    </details>
+                  </div>
                 </section>
               )}
 

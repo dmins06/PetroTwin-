@@ -2,20 +2,20 @@
 
 import React from "react";
 
-export function LoadingPanel({ label = "Loading live data from PetroTwin API..." }: { label?: string }) {
+export function LoadingPanel({ label = "Đang tải dữ liệu từ PetroTwin API..." }: { label?: string }) {
   return (
     <div
       role="status"
-      className="flex items-center gap-3 border border-[#262626] bg-[#101010] px-5 py-4 text-xs text-[#A1A1AA]"
+      className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0e1014] px-5 py-4 text-sm text-zinc-300"
     >
-      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#262626] border-t-white" />
-      <span className="font-mono">{label}</span>
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/15 border-t-white" />
+      <span>{label}</span>
     </div>
   );
 }
 
 export function ErrorPanel({
-  title = "API CONNECTION ERROR",
+  title = "Lỗi kết nối dữ liệu",
   message,
   onRetry,
 }: {
@@ -26,25 +26,23 @@ export function ErrorPanel({
   return (
     <div
       role="alert"
-      className="border border-red-900/80 bg-[#150a0a] px-4 py-3.5 text-xs text-red-200"
+      className="rounded-xl border border-red-500/30 bg-red-950/25 px-4 py-3.5 text-sm text-red-100"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-red-400">
-            {title}
-          </div>
-          <p className="mt-1 text-xs text-red-200">{message}</p>
-          <p className="mt-1.5 text-[11px] text-[#A1A1AA]">
-            No fabricated or fallback market values are displayed when the backend API is unreachable.
+          <div className="font-semibold text-red-400">{title}</div>
+          <p className="mt-1 text-sm text-red-100/90">{message}</p>
+          <p className="mt-1 text-xs text-zinc-400">
+            Hệ thống không tự tạo giá giả hoặc hiển thị dữ liệu cũ khi nguồn dữ liệu gặp sự cố.
           </p>
         </div>
         {onRetry && (
           <button
             type="button"
             onClick={onRetry}
-            className="border border-red-700 bg-red-950/60 px-3 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-red-200 hover:bg-red-900/60"
+            className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-1.5 text-xs font-medium text-red-200 transition hover:bg-red-900/50"
           >
-            Retry
+            Thử lại
           </button>
         )}
       </div>
@@ -54,7 +52,7 @@ export function ErrorPanel({
 
 export function EmptyPanel({ message }: { message: string }) {
   return (
-    <div className="border border-dashed border-[#262626] bg-[#101010] px-5 py-6 text-center text-xs text-[#71717A]">
+    <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#0e1014] px-5 py-8 text-center text-sm text-zinc-400">
       {message}
     </div>
   );
@@ -64,14 +62,12 @@ export function FallbackBanner({ reason }: { reason: string | null }) {
   return (
     <div
       role="status"
-      className="mt-2.5 border border-amber-800/70 bg-[#171208] px-3 py-2 text-[11px] text-amber-200"
+      className="mt-2.5 rounded-lg border border-amber-500/30 bg-amber-950/25 px-3 py-2 text-xs text-amber-200"
     >
-      <span className="font-mono font-semibold uppercase tracking-wider text-amber-400">
-        FALLBACK ACTIVE (naive_persistence):
-      </span>{" "}
-      Full SARIMAX fit unavailable for this product (reason:{" "}
-      <code className="border border-amber-900/80 bg-black px-1 py-0.5 font-mono text-amber-300">
-        {reason ?? "unspecified"}
+      <span className="font-semibold text-amber-400">Chế độ dự phòng (naive_persistence):</span>{" "}
+      Không thể chạy SARIMAX đầy đủ cho mặt hàng này (lý do:{" "}
+      <code className="rounded bg-black/60 px-1.5 py-0.5 font-mono text-amber-300">
+        {reason ?? "không xác định"}
       </code>
       ).
     </div>
@@ -88,18 +84,16 @@ export function StaleDataBanner({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-2 border border-amber-800/70 bg-[#151108] px-4 py-2 text-[11px] text-amber-200"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-950/20 px-4 py-2.5 text-xs text-amber-200"
     >
       <div>
-        <span className="font-mono font-semibold uppercase tracking-wider text-amber-400">
-          STALE MARKET DATA:
-        </span>{" "}
+        <span className="font-semibold text-amber-400">Cảnh báo dữ liệu cũ:</span>{" "}
         {staleEntries
-          .map(([k, v]) => `${k.toUpperCase()} (+${v.age_days ?? "?"}d)`)
-          .join("  |  ")}
+          .map(([k, v]) => `${k.toUpperCase()} (+${v.age_days ?? "?"} ngày)`)
+          .join(" · ")}
       </div>
-      <span className="font-mono text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-        Do not treat stale inputs as real-time quotes
+      <span className="text-zinc-400">
+        Không sử dụng dữ liệu quá hạn như báo giá thời gian thực
       </span>
     </div>
   );

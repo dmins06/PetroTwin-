@@ -16,18 +16,8 @@ export type SectionId =
   | "data-quality"
   | "health";
 
-export const NAV_ITEMS: Array<{ id: SectionId; code: string; label: string; group: string }> = [
-  { id: "overview", code: "01", label: "Overview", group: "MARKETS" },
-  { id: "market", code: "02", label: "Market Analysis", group: "MARKETS" },
-  { id: "forecast", code: "03", label: "Price Forecast", group: "MARKETS" },
-  { id: "history", code: "04", label: "Historical Prices", group: "MARKETS" },
-  { id: "bog", code: "05", label: "BOG Analysis", group: "INTELLIGENCE" },
-  { id: "xai", code: "06", label: "XAI Explainability", group: "INTELLIGENCE" },
-  { id: "reconciliation", code: "07", label: "Reconciliation", group: "OPERATIONS" },
-  { id: "performance", code: "08", label: "Model Performance", group: "OPERATIONS" },
-  { id: "monitoring", code: "09", label: "MLOps Monitoring", group: "OPERATIONS" },
-  { id: "data-quality", code: "10", label: "Data Quality", group: "OPERATIONS" },
-  { id: "health", code: "11", label: "System Health", group: "OPERATIONS" },
+export const NAV_ITEMS: Array<{ id: SectionId; label: string }> = [
+  { id: "overview", label: "Tổng quan" },
 ];
 
 interface TradingSidebarProps {
@@ -46,70 +36,96 @@ export function TradingSidebar({
   packageId,
 }: TradingSidebarProps) {
   return (
-    <aside className="hidden w-60 shrink-0 border-r border-[#262626] bg-[#050505] text-white lg:flex lg:flex-col">
+    <aside className="hidden w-56 shrink-0 border-r border-white/[0.08] bg-[#07080a] text-zinc-100 lg:flex lg:flex-col">
       {/* Approved PetroTwin Monochrome Logo on Pure Black */}
-      <div className="border-b border-[#262626] bg-black px-4 py-4 text-center">
+      <div className="bg-black px-5 py-6">
         <Image
           src="/petrotwin-logo.jpg"
           alt="PetroTwin"
           width={180}
           height={120}
           priority
-          className="mx-auto h-auto w-40 object-contain"
+          className="mx-auto h-auto w-36 object-contain"
         />
-        <div className="mt-1 font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-          Energy Market Terminal
-        </div>
       </div>
 
-      <nav aria-label="Primary terminal navigation" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
-        {["MARKETS", "INTELLIGENCE", "OPERATIONS"].map((group) => (
-          <div key={group}>
-            <div className="px-2.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-[#71717A]">
-              {group}
-            </div>
-            <ul className="mt-1.5 space-y-0.5">
-              {NAV_ITEMS.filter((item) => item.group === group).map((item) => {
-                const active = section === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(item.id)}
-                      className={`flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-xs transition ${
-                        active
-                          ? "border-l-2 border-white bg-[#151515] font-medium text-white"
-                          : "border-l-2 border-transparent text-[#A1A1AA] hover:bg-[#101010] hover:text-white"
-                      }`}
-                    >
-                      <span className="font-mono text-[10px] text-[#71717A]">{item.code}</span>
-                      <span>{item.label}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+      <nav aria-label="Điều hướng chính" className="flex-1 px-3 py-5">
+        <ul className="space-y-1">
+          {NAV_ITEMS.map((item) => {
+            const active = section === item.id;
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-medium transition ${
+                    active
+                      ? "bg-white/[0.09] text-white"
+                      : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"
+                  }`}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    className="h-4 w-4 shrink-0"
+                  >
+                    <path
+                      d="M3 14.5L7.5 10L11 13L17 6.5"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M3 17H17"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeOpacity="0.45"
+                    />
+                  </svg>
+                  <span>{item.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
 
-      <div className="border-t border-[#262626] bg-[#080808] px-4 py-3 font-mono text-[11px]">
-        <div className="flex items-center justify-between">
-          <span className="text-[#71717A]">READINESS</span>
-          <span
-            className={
-              readyOk === null
-                ? "text-[#A1A1AA]"
+      <div className="border-t border-white/[0.06] px-4 py-4 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-zinc-400">Hệ thống</span>
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                readyOk === null
+                  ? "bg-zinc-400"
+                  : readyOk
+                    ? "bg-emerald-400"
+                    : "bg-red-400"
+              }`}
+            />
+            <span
+              className={
+                readyOk === null
+                  ? "text-zinc-300"
+                  : readyOk
+                    ? "text-emerald-400"
+                    : "text-red-400"
+              }
+            >
+              {readyOk === null
+                ? "Đang kiểm tra"
                 : readyOk
-                  ? "text-emerald-400"
-                  : "text-red-400"
-            }
-          >
-            {readyOk === null ? "CHECKING" : readyOk ? "ONLINE 200" : `OFFLINE ${readyStatus ?? ""}`}
+                  ? "Sẵn sàng"
+                  : `Lỗi ${readyStatus ?? ""}`}
+            </span>
           </span>
         </div>
-        <div className="mt-1 truncate text-[10px] text-[#71717A]">
-          PKG: {packageId ?? "petrotwin-m4-v1"}
+        <div className="mt-1.5 truncate font-mono text-xs text-zinc-500">
+          {packageId ?? "petrotwin-m4-v1"}
         </div>
       </div>
     </aside>
