@@ -53,54 +53,54 @@
 }
 
 /* Light-mode compatibility overrides for legacy dark-only terminal sub-panels */
-html:not(.dark) .pt-surface-compat [class*="bg-[#101010]"],
-html:not(.dark) .pt-surface-compat [class*="bg-[#0e1014]"],
-html:not(.dark) .pt-surface-compat [class*="bg-[#0c0c0c]"] {
+html:not(.dark) .pt-legacy-dark .text-white,
+html:not(.dark) .pt-legacy-dark .text-zinc-100,
+html:not(.dark) .pt-legacy-dark .text-zinc-200 {
+  color: #0f172a !important;
+}
+
+html:not(.dark) .pt-legacy-dark [class*="bg-[#101010]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#0e1014]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#0c0c0c]"] {
   background-color: #ffffff !important;
   color: #0f172a !important;
 }
 
-html:not(.dark) .pt-surface-compat [class*="bg-[#080808]"],
-html:not(.dark) .pt-surface-compat [class*="bg-[#07080a]"],
-html:not(.dark) .pt-surface-compat [class*="bg-[#050505]"],
-html:not(.dark) .pt-surface-compat [class*="bg-[#151515]"] {
+html:not(.dark) .pt-legacy-dark [class*="bg-[#080808]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#07080a]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#050505]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#151515]"] {
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
 }
 
-html:not(.dark) .pt-surface-compat [class*="border-[#262626]"],
-html:not(.dark) .pt-surface-compat [class*="border-[#1a1a1a]"],
-html:not(.dark) .pt-surface-compat [class*="divide-[#262626]"],
-html:not(.dark) .pt-surface-compat [class*="divide-[#1a1a1a]"] {
+html:not(.dark) .pt-legacy-dark [class*="border-[#262626]"],
+html:not(.dark) .pt-legacy-dark [class*="border-[#1a1a1a]"],
+html:not(.dark) .pt-legacy-dark [class*="divide-[#262626]"],
+html:not(.dark) .pt-legacy-dark [class*="divide-[#1a1a1a]"] {
   border-color: rgba(15, 23, 42, 0.12) !important;
 }
 
-html:not(.dark) .pt-surface-compat .text-white,
-html:not(.dark) .pt-surface-compat .text-zinc-100,
-html:not(.dark) .pt-surface-compat .text-zinc-200 {
-  color: #0f172a !important;
-}
-
-html:not(.dark) .pt-surface-compat .text-zinc-300,
-html:not(.dark) .pt-surface-compat .text-zinc-400,
-html:not(.dark) .pt-surface-compat [class*="text-[#A1A1AA]"] {
+html:not(.dark) .pt-legacy-dark .text-zinc-300,
+html:not(.dark) .pt-legacy-dark .text-zinc-400,
+html:not(.dark) .pt-legacy-dark [class*="text-[#A1A1AA]"] {
   color: #475569 !important;
 }
 
-html:not(.dark) .pt-surface-compat .text-zinc-500,
-html:not(.dark) .pt-surface-compat [class*="text-[#71717A]"] {
+html:not(.dark) .pt-legacy-dark .text-zinc-500,
+html:not(.dark) .pt-legacy-dark [class*="text-[#71717A]"] {
   color: #64748b !important;
 }
 
-html:not(.dark) .pt-surface-compat .text-emerald-400 {
+html:not(.dark) .pt-legacy-dark .text-emerald-400 {
   color: #047857 !important;
 }
 
-html:not(.dark) .pt-surface-compat .text-red-400 {
+html:not(.dark) .pt-legacy-dark .text-red-400 {
   color: #dc2626 !important;
 }
 
-html:not(.dark) .pt-surface-compat .text-amber-400 {
+html:not(.dark) .pt-legacy-dark .text-amber-400 {
   color: #b45309 !important;
 }
 

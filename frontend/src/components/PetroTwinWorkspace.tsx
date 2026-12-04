@@ -357,7 +357,7 @@ export function PetroTwinWorkspace() {
       : t.nav.overview;
 
   return (
-    <div className="pt-surface-compat min-h-screen bg-[#f4f6f9] text-slate-900 transition-colors dark:bg-[#07080a] dark:text-zinc-100 lg:flex">
+    <div className="min-h-screen bg-[#f4f6f9] text-slate-900 transition-colors dark:bg-[#07080a] dark:text-zinc-100 lg:flex">
       <TradingSidebar
         section={section}
         onSelect={setSection}
@@ -845,6 +845,7 @@ export function PetroTwinWorkspace() {
                 </section>
               )}
 
+              <div className="pt-legacy-dark">
               {/* 02 · MARKET ANALYSIS */}
               {section === "market" && (
                 <section className="space-y-4">
@@ -916,7 +917,7 @@ export function PetroTwinWorkspace() {
 
               {/* 03 · PRICE FORECAST */}
               {section === "forecast" && (
-                <section className="space-y-4">
+                <section className="pt-legacy-dark space-y-4">
                   {/* Execution Parameters (Optional Brent/FX Overrides + persist_to_log) */}
                   <div className="border border-[#262626] bg-[#101010] p-4">
                     <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
@@ -1302,6 +1303,7 @@ export function PetroTwinWorkspace() {
                   statusData={statusData}
                 />
               )}
+              </div>
             </>
           )}
         </main>
