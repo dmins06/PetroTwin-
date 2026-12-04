@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://petro-twin-three.vercel.app/">
-  <img src="frontend/public/petrotwin-orbital-energy-logo.png" width="240" alt="PetroTwin Orbital Energy" />
+  <img src="frontend/public/petrotwin-logo.png" width="240" alt="PetroTwin Orbital Energy" />
 </a>
 
 # PetroTwin
