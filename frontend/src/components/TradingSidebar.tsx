@@ -131,15 +131,15 @@ export function TradingSidebar({
 
   return (
     <aside className="hidden w-60 shrink-0 border-r border-slate-200 bg-white text-slate-800 dark:border-white/[0.08] dark:bg-[#07080a] dark:text-zinc-100 lg:flex lg:flex-col">
-      {/* PetroTwin Logo */}
-      <div className="border-b border-slate-200 bg-black px-5 py-5 dark:border-white/[0.06]">
+      {/* PetroTwin Logo — seamlessly adapts to Light (inverted) & Dark (original) */}
+      <div className="border-b border-slate-200 bg-white px-5 py-5 transition-colors dark:border-white/[0.06] dark:bg-black">
         <Image
           src="/petrotwin-logo.jpg"
           alt="PetroTwin"
           width={180}
           height={120}
           priority
-          className="mx-auto h-auto w-36 object-contain"
+          className="mx-auto h-auto w-36 object-contain invert transition dark:invert-0"
         />
       </div>
 
@@ -155,7 +155,7 @@ export function TradingSidebar({
                   aria-current={active ? "page" : undefined}
                   className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
                     active
-                      ? "bg-slate-900 text-white shadow-sm dark:bg-white/[0.1] dark:text-white"
+                      ? "bg-sky-50 text-sky-700 ring-1 ring-sky-200 dark:bg-white/[0.1] dark:text-white dark:ring-0"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
                   }`}
                 >

@@ -372,14 +372,14 @@ export function PetroTwinWorkspace() {
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-white/[0.07] dark:bg-[#07080a]/95">
           <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
             <div className="flex items-center gap-3">
-              <div className="overflow-hidden rounded-md bg-black px-1.5 py-0.5 lg:hidden">
+              <div className="overflow-hidden rounded-md bg-white px-1.5 py-0.5 dark:bg-black lg:hidden">
                 <Image
                   src="/petrotwin-logo.jpg"
                   alt="PetroTwin"
                   width={90}
                   height={60}
                   priority
-                  className="h-8 w-auto object-contain"
+                  className="h-8 w-auto object-contain invert dark:invert-0"
                 />
               </div>
               <div>
