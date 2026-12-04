@@ -313,6 +313,8 @@ def compute_data_freshness(
     fx_max_age_days: int = 5,
     domestic_max_age_days: int = 14,
     reference_now_utc: datetime | None = None,
+    domestic_latest_override: datetime | str | None = None,
+    use_domestic_override: bool = False,
 ) -> dict[str, Any]:
     """Inspect latest observation dates and staleness flags for all input sources."""
     now = reference_now_utc or datetime.now(UTC)
@@ -324,6 +326,38 @@ def compute_data_freshness(
     report: dict[str, Any] = {"checked_at_utc": now.isoformat(), "sources": {}, "any_stale": False}
 
     for name, path, max_age in sources:
+        if name == "domestic_fuel" and use_domestic_override:
+            if domestic_latest_override is None:
+                report["sources"][name] = {
+                    "status": "empty",
+                    "latest_date": None,
+                    "age_days": None,
+                    "max_age_days": max_age,
+                    "stale": True,
+                }
+                report["any_stale"] = True
+                continue
+
+            if isinstance(domestic_latest_override, datetime):
+                latest_dt = domestic_latest_override
+            else:
+                latest_dt = datetime.fromisoformat(str(domestic_latest_override).strip())
+            latest_utc = (
+                latest_dt.astimezone(UTC) if latest_dt.tzinfo is not None else latest_dt.replace(tzinfo=UTC)
+            )
+            age_days = round((now - latest_utc).total_seconds() / 86400.0, 2)
+            stale = age_days > max_age
+            report["sources"][name] = {
+                "status": "stale" if stale else "fresh",
+                "latest_date": latest_dt.strftime("%Y-%m-%d"),
+                "age_days": age_days,
+                "max_age_days": max_age,
+                "stale": stale,
+            }
+            if stale:
+                report["any_stale"] = True
+            continue
+
         if not path.exists():
             report["sources"][name] = {
                 "status": "missing",

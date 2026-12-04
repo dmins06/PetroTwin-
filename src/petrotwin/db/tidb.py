@@ -11,11 +11,12 @@ import json
 import os
 import ssl
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, Engine
@@ -185,6 +186,35 @@ def _to_mysql_datetime(iso_str: str | None) -> str | None:
         return dt.strftime("%Y-%m-%d %H:%M:%S.%f")
     except ValueError:
         return iso_str
+
+
+def _resolve_local_tz(tz_name: str | None) -> timezone | ZoneInfo:
+    name = (tz_name or "Asia/Ho_Chi_Minh").strip() or "Asia/Ho_Chi_Minh"
+    try:
+        return ZoneInfo(name)
+    except ZoneInfoNotFoundError:
+        if name == "Asia/Ho_Chi_Minh":
+            return timezone(timedelta(hours=7))
+        return UTC
+
+
+def _normalize_local_effective_at(
+    value: Any,
+    local_timezone: str | None = "Asia/Ho_Chi_Minh",
+) -> datetime:
+    """Convert a naive DB DATETIME (or ISO string) into a timezone-aware local datetime."""
+    if isinstance(value, datetime):
+        dt = value
+    elif isinstance(value, str):
+        cleaned = value.strip().replace("Z", "+00:00")
+        dt = datetime.fromisoformat(cleaned)
+    else:
+        raise TypeError(f"Unsupported effective_at_local value type: {type(value).__name__}")
+
+    tz = _resolve_local_tz(local_timezone)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=tz)
+    return dt.astimezone(tz)
 
 
 class TiDBForecastLogStore:
@@ -539,6 +569,132 @@ class TiDBForecastLogStore:
                 counts[st] = cnt
                 counts["total"] += cnt
         return counts
+
+    def list_latest_domestic_prices(self) -> list[dict[str, Any]]:
+        """Read-only SELECT of the latest domestic fuel price per product from the current view."""
+        stmt = text(
+            """
+            SELECT product_id, unit_code, price_value, effective_at_local, local_timezone
+            FROM (
+                SELECT
+                    product_id,
+                    unit_code,
+                    price_value,
+                    effective_at_local,
+                    local_timezone,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY product_id
+                        ORDER BY effective_at_local DESC, snapshot_id DESC
+                    ) AS rn
+                FROM v_current_fuel_price_observation
+                WHERE price_value IS NOT NULL
+            ) AS ranked
+            WHERE rn = 1
+            ORDER BY product_id ASC
+            """
+        )
+        with self.engine.connect() as conn:
+            rows = conn.execute(stmt).mappings().all()
+
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            tz_name = str(row.get("local_timezone") or "Asia/Ho_Chi_Minh")
+            dt_local = _normalize_local_effective_at(row["effective_at_local"], tz_name)
+            results.append(
+                {
+                    "product_id": str(row["product_id"]),
+                    "unit_code": str(row["unit_code"]),
+                    "latest_price": float(_normalize_scalar(row["price_value"])),
+                    "latest_effective_at_local": dt_local.isoformat(),
+                }
+            )
+        return results
+
+    def get_latest_domestic_effective_at(self) -> datetime | None:
+        """Read-only SELECT of the latest effective_at_local across current domestic fuel prices."""
+        stmt = text(
+            """
+            SELECT effective_at_local, local_timezone
+            FROM v_current_fuel_price_observation
+            WHERE price_value IS NOT NULL
+            ORDER BY effective_at_local DESC, snapshot_id DESC
+            LIMIT 1
+            """
+        )
+        with self.engine.connect() as conn:
+            row = conn.execute(stmt).mappings().first()
+        if row is None:
+            return None
+        tz_name = str(row.get("local_timezone") or "Asia/Ho_Chi_Minh")
+        return _normalize_local_effective_at(row["effective_at_local"], tz_name)
+
+    def list_current_domestic_observations(
+        self,
+        *,
+        product_id: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Read-only SELECT of current domestic price observations joined with panel Brent/FX."""
+        clauses = ["o.price_value IS NOT NULL"]
+        params: dict[str, Any] = {}
+        if product_id:
+            clauses.append("o.product_id = :product_id")
+            params["product_id"] = product_id
+
+        limit_clause = ""
+        if limit is not None:
+            limit_clause = "LIMIT :limit"
+            params["limit"] = int(limit)
+
+        stmt = text(
+            f"""
+            SELECT
+                o.run_id,
+                o.product_id,
+                o.effective_at_local,
+                o.local_timezone,
+                o.snapshot_id,
+                o.price_value,
+                o.unit_code,
+                p.brent_usd_per_barrel,
+                p.usd_vnd_rate
+            FROM v_current_fuel_price_observation AS o
+            LEFT JOIN v_current_fuel_market_panel AS p
+                ON p.run_id = o.run_id
+               AND p.product_id = o.product_id
+               AND p.effective_at_local = o.effective_at_local
+               AND p.target_snapshot_id = o.snapshot_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY o.effective_at_local DESC, o.product_id DESC, o.snapshot_id DESC
+            {limit_clause}
+            """
+        )
+        with self.engine.connect() as conn:
+            rows = conn.execute(stmt, params).mappings().all()
+
+        # Reverse so callers receive chronological ascending order (matching tail semantics)
+        results: list[dict[str, Any]] = []
+        for row in reversed(rows):
+            tz_name = str(row.get("local_timezone") or "Asia/Ho_Chi_Minh")
+            dt_local = _normalize_local_effective_at(row["effective_at_local"], tz_name)
+            brent_raw = row.get("brent_usd_per_barrel")
+            fx_raw = row.get("usd_vnd_rate")
+            results.append(
+                {
+                    "product_id": str(row["product_id"]),
+                    "effective_at_local": dt_local.isoformat(),
+                    "effective_at_dt": dt_local,
+                    "unit_code": str(row["unit_code"]),
+                    "price_value": float(_normalize_scalar(row["price_value"])),
+                    "brent_usd_per_barrel": (
+                        float(_normalize_scalar(brent_raw)) if brent_raw is not None else None
+                    ),
+                    "usd_vnd_rate": (
+                        float(_normalize_scalar(fx_raw)) if fx_raw is not None else None
+                    ),
+                }
+            )
+        return results
 
 
 def create_forecast_log_store(

@@ -107,6 +107,85 @@ class PetroTwinForecastService:
         """Release database pool/resources cleanly during graceful shutdown."""
         self.store.close()
 
+    def _using_tidb(self) -> bool:
+        return isinstance(self.store, TiDBForecastLogStore)
+
+    def _fetch_tidb_latest_domestic_effective_at(self) -> datetime:
+        assert isinstance(self.store, TiDBForecastLogStore)
+        try:
+            latest_dt = self.store.get_latest_domestic_effective_at()
+        except (SQLAlchemyError, OSError, ValueError, TypeError) as exc:
+            logger.error(
+                "TiDB read query failed on v_current_fuel_price_observation (%s)",
+                type(exc).__name__,
+            )
+            raise RuntimeError(
+                "TiDB domestic fuel price query failed on v_current_fuel_price_observation "
+                f"({type(exc).__name__})."
+            ) from exc
+        if latest_dt is None:
+            raise RuntimeError(
+                "TiDB view v_current_fuel_price_observation returned no domestic fuel price observations."
+            )
+        return latest_dt
+
+    def _fetch_tidb_latest_domestic_prices(self) -> dict[str, dict[str, Any]]:
+        assert isinstance(self.store, TiDBForecastLogStore)
+        try:
+            rows = self.store.list_latest_domestic_prices()
+        except (SQLAlchemyError, OSError, ValueError, TypeError) as exc:
+            logger.error(
+                "TiDB read query failed on v_current_fuel_price_observation (%s)",
+                type(exc).__name__,
+            )
+            raise RuntimeError(
+                "TiDB domestic fuel price query failed on v_current_fuel_price_observation "
+                f"({type(exc).__name__})."
+            ) from exc
+        if not rows:
+            raise RuntimeError(
+                "TiDB view v_current_fuel_price_observation returned no domestic fuel price observations."
+            )
+        return {
+            row["product_id"]: {
+                "product_id": row["product_id"],
+                "unit_code": row["unit_code"] or PRODUCT_UNITS.get(row["product_id"], "VND/liter"),
+                "latest_price": float(row["latest_price"]),
+                "latest_effective_at_local": str(row["latest_effective_at_local"]),
+            }
+            for row in rows
+        }
+
+    def _fetch_tidb_current_domestic_observations(
+        self,
+        *,
+        product_id: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        assert isinstance(self.store, TiDBForecastLogStore)
+        try:
+            rows = self.store.list_current_domestic_observations(
+                product_id=product_id,
+                limit=limit,
+            )
+        except (SQLAlchemyError, OSError, ValueError, TypeError) as exc:
+            logger.error(
+                "TiDB read query failed on v_current_fuel_price_observation/v_current_fuel_market_panel (%s)",
+                type(exc).__name__,
+            )
+            raise RuntimeError(
+                "TiDB domestic fuel history query failed on v_current_fuel_price_observation "
+                f"({type(exc).__name__})."
+            ) from exc
+        if not rows:
+            if product_id is None:
+                raise RuntimeError(
+                    "TiDB view v_current_fuel_price_observation returned no domestic fuel price observations."
+                )
+            # Distinguish an empty view (service error) from a product filter with no rows
+            self._fetch_tidb_latest_domestic_effective_at()
+        return rows
+
     def _resolve(self, rel_or_abs: str | Path) -> Path:
         p = Path(rel_or_abs)
         return p if p.is_absolute() else (self.repo_root / p)
@@ -252,6 +331,18 @@ class PetroTwinForecastService:
 
     def get_freshness(self) -> dict[str, Any]:
         mon = self.cfg["monitoring"]
+        if self._using_tidb():
+            latest_domestic_dt = self._fetch_tidb_latest_domestic_effective_at()
+            return compute_data_freshness(
+                brent_csv=self._resolve(self.cfg["data"]["raw_brent_path"]),
+                fx_csv=self._resolve(self.cfg["data"]["raw_fx_path"]),
+                domestic_csv=self._resolve(self.cfg["data"]["raw_domestic_path"]),
+                brent_max_age_days=int(mon.get("brent_max_age_days", 5)),
+                fx_max_age_days=int(mon.get("fx_max_age_days", 5)),
+                domestic_max_age_days=int(mon.get("domestic_max_age_days", 14)),
+                domestic_latest_override=latest_domestic_dt,
+                use_domestic_override=True,
+            )
         return compute_data_freshness(
             brent_csv=self._resolve(self.cfg["data"]["raw_brent_path"]),
             fx_csv=self._resolve(self.cfg["data"]["raw_fx_path"]),
@@ -277,6 +368,8 @@ class PetroTwinForecastService:
         }
 
     def _latest_domestic_prices(self) -> dict[str, dict[str, Any]]:
+        if self._using_tidb():
+            return self._fetch_tidb_latest_domestic_prices()
         official = load_official_prices(self._resolve(self.cfg["data"]["processed_dir"]))
         latest: dict[str, dict[str, Any]] = {}
         for pid, grp in official.groupby("product_id"):
@@ -833,29 +926,45 @@ class PetroTwinForecastService:
     ) -> dict[str, Any]:
         """Return continuous intra-period forecasts + official historical series for Dashboard charts."""
         logged = self.store.list_forecasts(product_id=product_id, limit=limit)
-        official = load_official_prices(self._resolve(self.cfg["data"]["processed_dir"]))
-        if product_id:
-            official = official[official["product_id"] == product_id]
-        official_tail_df = official.sort_values("effective_at_dt").tail(official_tail)
+        if self._using_tidb():
+            tidb_rows = self._fetch_tidb_current_domestic_observations(
+                product_id=product_id,
+                limit=official_tail,
+            )
+            official_series = [
+                {
+                    "product_id": row["product_id"],
+                    "effective_at_local": row["effective_at_local"],
+                    "price_value": float(row["price_value"]),
+                    "brent_usd_per_barrel": row["brent_usd_per_barrel"],
+                    "usd_vnd_rate": row["usd_vnd_rate"],
+                }
+                for row in tidb_rows
+            ]
+        else:
+            official = load_official_prices(self._resolve(self.cfg["data"]["processed_dir"]))
+            if product_id:
+                official = official[official["product_id"] == product_id]
+            official_tail_df = official.sort_values("effective_at_dt").tail(official_tail)
 
-        official_series = [
-            {
-                "product_id": str(r.product_id),
-                "effective_at_local": str(r.effective_at_local),
-                "price_value": float(r.price_value),
-                "brent_usd_per_barrel": (
-                    float(r.brent_usd_per_barrel)
-                    if hasattr(r, "brent_usd_per_barrel") and pd.notna(r.brent_usd_per_barrel)
-                    else None
-                ),
-                "usd_vnd_rate": (
-                    float(r.usd_vnd_rate)
-                    if hasattr(r, "usd_vnd_rate") and pd.notna(r.usd_vnd_rate)
-                    else None
-                ),
-            }
-            for r in official_tail_df.itertuples(index=False)
-        ]
+            official_series = [
+                {
+                    "product_id": str(r.product_id),
+                    "effective_at_local": str(r.effective_at_local),
+                    "price_value": float(r.price_value),
+                    "brent_usd_per_barrel": (
+                        float(r.brent_usd_per_barrel)
+                        if hasattr(r, "brent_usd_per_barrel") and pd.notna(r.brent_usd_per_barrel)
+                        else None
+                    ),
+                    "usd_vnd_rate": (
+                        float(r.usd_vnd_rate)
+                        if hasattr(r, "usd_vnd_rate") and pd.notna(r.usd_vnd_rate)
+                        else None
+                    ),
+                }
+                for r in official_tail_df.itertuples(index=False)
+            ]
 
         return {
             "product_id": product_id,
@@ -894,7 +1003,11 @@ class PetroTwinForecastService:
         }
 
     def run_reconciliation(self, *, tolerance_hours: float = 48.0) -> dict[str, Any]:
-        actuals = load_official_prices(self._resolve(self.cfg["data"]["processed_dir"]))
+        if self._using_tidb():
+            tidb_rows = self._fetch_tidb_current_domestic_observations()
+            actuals = pd.DataFrame(tidb_rows)
+        else:
+            actuals = load_official_prices(self._resolve(self.cfg["data"]["processed_dir"]))
         return reconcile_forecasts_with_actuals(
             self.store,
             actuals,
