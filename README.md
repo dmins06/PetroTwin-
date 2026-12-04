@@ -1,14 +1,35 @@
 <div align="center">
 
-<img src="frontend/public/petrotwin-logo.jpg" alt="PetroTwin Orbital Energy" width="220" />
+<a href="https://petro-twin-three.vercel.app/">
+  <img src="frontend/public/petrotwin-orbital-energy-logo.png" width="240" alt="PetroTwin Orbital Energy" />
+</a>
 
 # PetroTwin
 
-### Vietnamese Fuel Price Intelligence & Forecasting Platform
+### ENERGY DATA INTELLIGENCE · FUEL PRICE FORECASTING
 
-A data and machine-learning platform for tracking Vietnamese retail fuel prices, monitoring global market drivers, and exploring next-period price scenarios.
+**A data-driven platform for monitoring Vietnamese fuel markets and exploring next-period price scenarios.**
 
-[Live Dashboard](https://petro-twin-three.vercel.app/) · [API](https://petrotwin-api.onrender.com/docs) · [API Readiness](https://petrotwin-api.onrender.com/ready) · [Repository](https://github.com/dmins06/PetroTwin-)
+<br/>
+
+<a href="https://petro-twin-three.vercel.app/">
+  <img src="https://img.shields.io/badge/LIVE%20DASHBOARD-OPEN%20APP-111111?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Dashboard" />
+</a>
+<a href="https://petrotwin-api.onrender.com/docs">
+  <img src="https://img.shields.io/badge/API-SWAGGER%20DOCS-111111?style=for-the-badge&logo=fastapi&logoColor=white" alt="API Documentation" />
+</a>
+<a href="https://github.com/dmins06/PetroTwin-">
+  <img src="https://img.shields.io/badge/SOURCE-GITHUB-111111?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Repository" />
+</a>
+
+<br/><br/>
+
+<img src="https://img.shields.io/badge/Python-111111?style=flat-square&logo=python&logoColor=white" alt="Python" />
+<img src="https://img.shields.io/badge/FastAPI-111111?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+<img src="https://img.shields.io/badge/Next.js-111111?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
+<img src="https://img.shields.io/badge/TypeScript-111111?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+<img src="https://img.shields.io/badge/TiDB%20Cloud-111111?style=flat-square&logo=tidb&logoColor=white" alt="TiDB Cloud" />
+<img src="https://img.shields.io/badge/GitHub%20Actions-111111?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions" />
 
 </div>
 
@@ -16,131 +37,263 @@ A data and machine-learning platform for tracking Vietnamese retail fuel prices,
 
 ## Overview
 
-PetroTwin brings together domestic fuel-price observations, Brent crude benchmarks, and USD/VND exchange-rate data in one forecasting and monitoring workflow.
+PetroTwin connects domestic fuel-price observations with global market indicators to support **market monitoring, next-adjustment-event forecasting, and scenario analysis**.
 
-The platform provides:
+The platform combines an automated data pipeline, a versioned model package, a FastAPI service, TiDB Cloud, and a Next.js dashboard. Each forecast can be associated with its model version, input snapshot, and target period for traceability.
 
-- A dashboard for current supported fuel prices and market inputs.
-- Forecast scenarios with and without assumed BOG spending.
-- Model explanations and scenario context when available.
-- API access to products, forecasts, history, and monitoring metrics.
-- Forecast logging and reconciliation against subsequently published prices.
-- Automated source-change detection and data ingestion through GitHub Actions.
+> PetroTwin is a research and decision-support project. Forecasts and scenarios are estimates—not official price announcements, causal conclusions, or guaranteed outcomes.
 
-PetroTwin is a research and decision-support project. Forecasts and BOG scenarios are estimates—not official price announcements, investment advice, or guaranteed outcomes.
+## Featured Capabilities
 
-## Product Flow
+<table>
+<tr>
+<td width="50%" valign="top">
 
-```mermaid
-flowchart LR
-    A["Market sources<br/>COMECO · FRED/EIA · SBV/Algolab"] --> B["GitHub Actions<br/>Change detection"]
-    B -->|Source fingerprint changed| C["Event-driven collector"]
-    C --> D["Validate, normalize<br/>and publish"]
-    D --> E[("TiDB Cloud<br/>MySQL-compatible")]
-    E --> F["Verified model package<br/>Forecast · BOG scenarios · XAI"]
-    F --> G["FastAPI service<br/>Render"]
-    E --> G
-    G --> H["Next.js dashboard<br/>Vercel"]
-    E --> I["Actual-price reconciliation"]
-    I --> J["Forecast monitoring<br/>MAE · RMSE · freshness"]
-    J --> G
-```
+### 📊 Market Intelligence
 
-### Data and inference lifecycle
+- View supported domestic fuel products and latest recorded prices.
+- Track Brent crude and USD/VND market observations.
+- Inspect historical actual-price series and data freshness.
+- Distinguish observations from forecasts and hypothetical scenarios.
 
-1. A lightweight GitHub Actions workflow checks configured market sources for meaningful changes.
-2. When a source changes, the event-driven workflow collects, validates, and publishes data.
-3. The pipeline updates TiDB Cloud and maintains reproducible source snapshots.
-4. The API reads current observations and serves dashboard and forecast endpoints.
-5. Forecasts are associated with model and input metadata for traceability.
-6. When official actual prices become available, reconciliation updates forecast-monitoring metrics.
+</td>
+<td width="50%" valign="top">
 
-Dashboard freshness depends on the upstream collection and publication schedule. It is not a tick-by-tick market feed.
+### 🤖 Forecasting & Scenarios
+
+- Generate next-adjustment-event fuel-price forecasts.
+- Compare scenarios with and without assumed BOG spending.
+- Surface BOG probability and model explanations when available.
+- Preserve model and input provenance for forecasts.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### ⚙️ Automated Data Engineering
+
+- Detect source changes using deterministic content fingerprints.
+- Dispatch collection only when configured sources change.
+- Validate and normalize observations before publication.
+- Publish data to TiDB Cloud with run metadata.
+
+</td>
+<td width="50%" valign="top">
+
+### 📈 Forecast Monitoring
+
+- Reconcile forecasts with subsequently published actual prices.
+- Track error metrics when matched actuals are available.
+- Monitor data freshness, pending actuals, and model status.
+- Keep retraining separate from routine data collection.
+
+</td>
+</tr>
+</table>
 
 ## Technology Stack
 
-| Area | Technologies |
+<div align="center">
+
+**LANGUAGES & APPLICATION FRAMEWORKS**
+
+<p>
+  <img src="https://img.shields.io/badge/Python-111111?style=flat-square&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/TypeScript-111111?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Next.js-111111?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/React-111111?style=flat-square&logo=react&logoColor=white" alt="React" />
+  <img src="https://img.shields.io/badge/FastAPI-111111?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+</p>
+
+**DATA SCIENCE & MACHINE LEARNING**
+
+<p>
+  <img src="https://img.shields.io/badge/NumPy-111111?style=flat-square&logo=numpy&logoColor=white" alt="NumPy" />
+  <img src="https://img.shields.io/badge/Pandas-111111?style=flat-square&logo=pandas&logoColor=white" alt="Pandas" />
+  <img src="https://img.shields.io/badge/Scikit--learn-111111?style=flat-square&logo=scikitlearn&logoColor=white" alt="Scikit-learn" />
+  <img src="https://img.shields.io/badge/SARIMAX-111111?style=flat-square" alt="SARIMAX" />
+  <img src="https://img.shields.io/badge/XGBoost-111111?style=flat-square" alt="XGBoost" />
+  <img src="https://img.shields.io/badge/SHAP-111111?style=flat-square" alt="SHAP" />
+</p>
+
+**DATABASE, AUTOMATION & CLOUD**
+
+<p>
+  <img src="https://img.shields.io/badge/TiDB%20Cloud-111111?style=flat-square&logo=tidb&logoColor=white" alt="TiDB Cloud" />
+  <img src="https://img.shields.io/badge/MySQL-111111?style=flat-square&logo=mysql&logoColor=white" alt="MySQL" />
+  <img src="https://img.shields.io/badge/GitHub%20Actions-111111?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions" />
+  <img src="https://img.shields.io/badge/Vercel-111111?style=flat-square&logo=vercel&logoColor=white" alt="Vercel" />
+  <img src="https://img.shields.io/badge/Render-111111?style=flat-square&logo=render&logoColor=white" alt="Render" />
+</p>
+
+</div>
+
+## Technical Workflow
+
+### 1. Source-change detection
+
+The lightweight `petrotwin-detect.yml` workflow runs on a schedule and can also be started manually.
+
+It checks configured data sources, including:
+
+- Domestic fuel announcements collected from COMECO.
+- Brent crude observations from FRED/EIA.
+- USD/VND reference-rate observations from SBV/Algolab.
+
+The detector computes content fingerprints and compares them with published source state. It does not dispatch a full update when the source data is unchanged.
+
+### 2. Event-driven collection and publication
+
+When a meaningful source change is detected:
+
+1. The detector sends a `repository_dispatch` event with the changed-source metadata.
+2. `petrotwin-update.yml` validates the event and checks out the target branch.
+3. The collector fetches and normalizes source data.
+4. Validation and snapshot/manifest steps record the run and its provenance.
+5. The pipeline publishes current observations to TiDB Cloud and updates repository snapshots where configured.
+6. The detector state is advanced only after successful publication, helping avoid duplicate or lost updates.
+
+The detector is designed to run without TiDB credentials. Database credentials are used only by the update workflow and are stored as GitHub secrets or variables.
+
+### 3. Forecast generation
+
+When a forecast is requested or the configured market-change trigger runs:
+
+1. The service loads the active, verified model package.
+2. It assembles a point-in-time input snapshot from available fuel-price and market observations.
+3. The selected model produces a next-period price estimate.
+4. BOG probability and scenario components are computed when supported by the package and available inputs.
+5. XAI output is included when available; explanations describe model behavior and are not causal claims.
+6. Forecast output and model/input metadata can be stored for monitoring and later reconciliation.
+
+The exact model role and version are controlled by the active package/configuration, not hardcoded in this README.
+
+### 4. API and dashboard serving
+
+The Next.js frontend calls the FastAPI backend. The API serves product summaries, current market observations, forecast history, and monitoring status. The dashboard presents the latest available API data and indicates freshness or errors rather than substituting fabricated market values.
+
+### 5. Actual-price reconciliation
+
+After an official domestic price observation becomes available, the reconciliation workflow matches it with pending forecasts by product and effective period. Matched forecasts can contribute to error metrics; forecasts without actual observations remain pending and are excluded from those metrics.
+
+### Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources["External data sources"]
+        C["COMECO<br/>Domestic fuel"]
+        B["FRED / EIA<br/>Brent crude"]
+        X["SBV / Algolab<br/>USD/VND"]
+    end
+
+    subgraph Automation["GitHub Actions"]
+        D["Scheduled change detector"]
+        H{"Fingerprint changed?"}
+        U["Event-driven update workflow"]
+        V["Collect · validate<br/>snapshot · publish"]
+        S[("Detector state<br/>state/detector")]
+    end
+
+    T[("TiDB Cloud<br/>Current observations & forecast logs")]
+    M["Verified model package<br/>Forecast · BOG · XAI"]
+    API["FastAPI<br/>Render"]
+    UI["Next.js dashboard<br/>Vercel"]
+    R["Actual-price reconciliation<br/>Error & freshness metrics"]
+
+    C --> D
+    B --> D
+    X --> D
+    D --> H
+    S <--> D
+    H -->|No change| S
+    H -->|Changed| U
+    U --> V
+    V --> T
+    T --> M
+    M --> API
+    T --> API
+    API --> UI
+    T --> R
+    R --> T
+    R --> API
+```
+
+## Forecasting & Governance
+
+The model package supports forecasting and related scenario components. Model versions, inputs, and package verification are part of the service’s operational controls.
+
+- Unknown or unverified BOG labels are not treated as confirmed zero spending.
+- With-/without-BOG outputs are conditional scenarios, not verified policy outcomes.
+- SHAP feature contributions are not evidence of causality.
+- Model retraining is governed separately from routine data collection.
+- Forecast accuracy is evaluated only when corresponding actual prices are available.
+
+See the [Model Card](docs/MODEL_CARD.md), [Modeling Notes](docs/MODELING.md), and [MLOps Workflow](docs/T40_MLOps_Workflow.md).
+
+## Live Services
+
+| Service | URL |
 |---|---|
-| Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS |
-| Backend API | Python, FastAPI, Uvicorn |
-| Data and features | Pandas, NumPy |
-| Forecasting | SARIMAX, XGBoost, scikit-learn, statsmodels |
-| Explainability | SHAP |
-| Model packaging | Joblib, manifest and dependency verification |
-| Database | TiDB Cloud (MySQL-compatible), SQLAlchemy, PyMySQL |
-| Automation | GitHub Actions, scheduled change detection, repository dispatch |
-| Hosting | Vercel (frontend), Render (API) |
-| Quality | pytest, Ruff, TypeScript checks, Vitest |
+| Dashboard | [petro-twin-three.vercel.app](https://petro-twin-three.vercel.app/) |
+| FastAPI OpenAPI | [petrotwin-api.onrender.com/docs](https://petrotwin-api.onrender.com/docs) |
+| API readiness | [petrotwin-api.onrender.com/ready](https://petrotwin-api.onrender.com/ready) |
 
-Runtime versions and dependency pins are maintained in `pyproject.toml`, `frontend/package.json`, and `render.yaml`.
+The API currently uses a Render free instance. Free instances may sleep while idle and can take longer to answer the first request after inactivity. Dashboard freshness follows source publication and collection cadence; it is not a tick-by-tick feed.
 
-## Forecasting and Governance
+## API Overview
 
-The model package supports next-adjustment-event forecasting and related scenario outputs. The API contract includes:
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Liveness and basic service health |
+| `GET` | `/ready` | Model-package readiness |
+| `GET` | `/status` | Detailed service and MLOps status |
+| `GET` | `/api/v1/products` | Supported products and latest market observations |
+| `POST` | `/api/v1/forecast` | Forecast, scenario, and available explanation output |
+| `GET` | `/api/v1/forecasts/history` | Historical actual and forecast series |
+| `GET` | `/api/v1/monitoring/metrics` | Forecast reconciliation and monitoring metrics |
+| `POST` | `/api/v1/monitoring/reconcile` | Reconcile pending forecasts with available actuals |
 
-- A primary forecast and available backup/fallback behavior.
-- Estimated BOG spending probability and illustrative with-/without-BOG scenarios.
-- XAI explanation data when supported by the active package.
-- Model package/version and input provenance for traceability.
-
-Model selection, package verification, and retraining are governed separately from routine data updates. A successful collector run does not itself mean the model was retrained. SHAP explanations describe model attribution; they do not establish causality. BOG outputs are conditional scenarios, not verified policy outcomes.
-
-See [docs/MODEL_CARD.md](docs/MODEL_CARD.md), [docs/MODELING.md](docs/MODELING.md), and [docs/T40_MLOps_Workflow.md](docs/T40_MLOps_Workflow.md).
+See the [API Specification](docs/T43_API_Specification.md) for request and response contracts.
 
 ## Repository Structure
 
 ```text
 .
-├── backend/app/                  # FastAPI routes, schemas, and service layer
-├── configs/                      # Non-secret collector, model, and MLOps settings
-├── database/mysql/                # MySQL/TiDB schema and migrations
-├── docs/                          # API, data, modeling, and operations documentation
-├── frontend/                      # Next.js dashboard
-│   ├── public/                    # Public frontend assets
-│   └── src/                       # App routes, components, and API client
-├── notebooks/                     # Exploratory and model experiments
-├── src/petrotwin/                 # Data, collectors, DB, models, and pipeline package
-├── tests/                         # Unit and integration tests
-├── .github/workflows/             # Change detector and data-update workflows
-├── pyproject.toml                 # Python package and optional dependencies
-└── render.yaml                    # Render API service configuration
+├── .github/workflows/       # Change detector and event-driven update workflows
+├── backend/app/             # FastAPI routes, schemas, and service layer
+├── configs/                 # Non-secret collector, model, and MLOps settings
+├── database/mysql/           # MySQL/TiDB schemas and migrations
+├── docs/                    # Data, API, model, and operations documentation
+├── frontend/                # Next.js dashboard
+│   ├── public/               # Logo and static frontend assets
+│   └── src/                  # App routes, components, and API client
+├── notebooks/                # Exploratory and modeling notebooks
+├── src/petrotwin/            # Collectors, data, DB, models, and pipeline code
+├── tests/                   # Unit and integration tests
+├── pyproject.toml            # Python package and optional dependencies
+└── render.yaml               # Render API service configuration
 ```
 
-For module ownership and development workflow, see [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
+## Local Development
 
-## API
+### Requirements
 
-Interactive OpenAPI documentation is available at [`/docs`](https://petrotwin-api.onrender.com/docs).
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/health` | Liveness and basic service health |
-| `GET` | `/ready` | Readiness and model-package status |
-| `GET` | `/status` | Detailed service and MLOps status |
-| `GET` | `/api/v1/products` | Supported products and latest market observations |
-| `POST` | `/api/v1/forecast` | Forecast, scenario, and available explanation output |
-| `GET` | `/api/v1/forecasts/history` | Historical actuals and forecast series |
-| `GET` | `/api/v1/monitoring/metrics` | Reconciliation, error, freshness, and monitoring metrics |
-| `POST` | `/api/v1/monitoring/reconcile` | Reconcile forecasts against available actual prices |
-
-API behavior and request/response contracts are documented in [docs/T43_API_Specification.md](docs/T43_API_Specification.md).
-
-## Getting Started
-
-### Prerequisites
-
+- Python 3.11+
+- Node.js 22
 - Git
-- Python 3.11 or newer
-- Node.js 22 for the frontend
 
 ### Backend
 
 From the repository root:
 
 ```bash
+git clone https://github.com/dmins06/PetroTwin-.git
+cd PetroTwin-
+
 python -m venv .venv
 
-# macOS/Linux
+# macOS / Linux
 source .venv/bin/activate
 
 # Windows PowerShell
@@ -148,17 +301,10 @@ source .venv/bin/activate
 
 python -m pip install --upgrade pip
 python -m pip install -e ".[api,models,mysql,dev,collectors]"
-```
-
-Copy `.env.example` to `.env` and configure only the services needed for local development. Leave TiDB settings empty to use the configured local-development path. Never commit `.env` or credentials.
-
-Start the API:
-
-```bash
 uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Local API documentation: <http://127.0.0.1:8000/docs>
+API documentation: <http://127.0.0.1:8000/docs>
 
 ### Frontend
 
@@ -169,21 +315,21 @@ cd frontend
 npm ci
 ```
 
-Copy `frontend/.env.example` to `frontend/.env.local`. For local development, set the API URL to:
+Copy `frontend/.env.example` to `frontend/.env.local`. For local development, set:
 
 ```dotenv
 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
 ```
 
-Run the frontend:
+Start the frontend:
 
 ```bash
 npm run dev
 ```
 
-Open <http://localhost:3000>.
+Dashboard: <http://localhost:3000>
 
-## Quality Checks
+### Quality Checks
 
 From the repository root:
 
@@ -192,10 +338,9 @@ pytest
 ruff check .
 ```
 
-For frontend checks:
+From `frontend/`:
 
 ```bash
-cd frontend
 npm run typecheck
 npm test
 npm run build
@@ -203,44 +348,25 @@ npm run build
 
 ## Deployment
 
-- **Frontend:** Vercel, rooted at `frontend/`.
-- **Backend:** Render Web Service configured by `render.yaml`.
-- **Database:** Existing TiDB Cloud instance; it is not provisioned by this repository's Render Blueprint.
-- **Data automation:** GitHub Actions workflows under `.github/workflows/`.
+- **Frontend:** Vercel, configured from the `frontend/` directory.
+- **Backend:** Render Web Service configured in `render.yaml`.
+- **Database:** Existing TiDB Cloud instance; database credentials are supplied as environment variables.
+- **Automation:** GitHub Actions workflows under `.github/workflows/`.
 
-Configure secrets in the relevant hosting or GitHub settings—not in source files. Use `.env.example` as a list of variable names, never as a place to store real credentials. Render injects the service port at runtime.
-
-The API service uses a free Render instance in the current deployment configuration. Free instances may sleep when idle and can take time to wake; the first request after inactivity may be slower.
-
-## Data Integrity and Limitations
-
-- Preserve source provenance, units, effective timestamps, and update-run metadata.
-- Distinguish observed prices from forecasts and hypothetical scenarios.
-- Do not bridge missing time periods or present stale observations as live quotes.
-- Unknown BOG labels are not treated as verified zero-spending labels.
-- Forecasts may be affected by limited history, source delays, policy changes, and market behavior.
-- Model explanations are not causal claims.
-- The platform is not a substitute for official price notices.
-
-## Security
-
-- Never commit database passwords, API tokens, or populated environment files.
-- Use least-privilege credentials for external integrations.
-- Keep database and model artifacts intact unless a reviewed change explicitly requires otherwise.
-- Do not run migrations against production without reviewing the migration and obtaining approval.
+Never put real secrets in source code, README examples, or committed environment files. Use `.env.example` files as configuration references only.
 
 ## Documentation
 
-- [Project structure](docs/PROJECT_STRUCTURE.md)
-- [Data dictionary](docs/DATA_DICTIONARY.md)
-- [Database guide](docs/M2_DATABASE_GUIDE.md)
+- [Project Structure](docs/PROJECT_STRUCTURE.md)
+- [Data Dictionary](docs/DATA_DICTIONARY.md)
+- [Database Guide](docs/M2_DATABASE_GUIDE.md)
 - [Modeling](docs/MODELING.md)
-- [Model card](docs/MODEL_CARD.md)
-- [MLOps workflow](docs/T40_MLOps_Workflow.md)
-- [Forecast monitoring](docs/T41_Forecast_Monitoring.md)
-- [API specification](docs/T43_API_Specification.md)
-- [Event-driven ingestion](docs/EVENT_DRIVEN_INGESTION.md)
+- [Model Card](docs/MODEL_CARD.md)
+- [Event-driven Ingestion](docs/EVENT_DRIVEN_INGESTION.md)
+- [MLOps Workflow](docs/T40_MLOps_Workflow.md)
+- [Forecast Monitoring](docs/T41_Forecast_Monitoring.md)
+- [API Specification](docs/T43_API_Specification.md)
 
-## License
+## Disclaimer
 
-No license file was present in the repository when this README was prepared. Unless a license is added, all rights remain with the repository owner and reuse is not automatically granted.
+PetroTwin is an educational and research project. Source data can be delayed or stale, and forecasts depend on data quality, model assumptions, and market behavior. Scenario outputs must not be represented as official prices, verified policy effects, or guaranteed predictions.
