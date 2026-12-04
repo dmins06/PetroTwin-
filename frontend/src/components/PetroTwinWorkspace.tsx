@@ -1070,7 +1070,9 @@ export function PetroTwinWorkspace() {
                     forecasts={historyData?.continuous_forecasts ?? []}
                     liveForecast={activeForecast}
                     unitCode={selectedUnit}
-                    productLabel={PRODUCT_LABELS[selectedProduct] ?? selectedProduct}
+                    productLabel={getProductLabel(selectedProduct, locale)}
+                    locale={locale}
+                    theme={theme}
                   />
                   <div className="border border-[#262626] bg-[#101010] p-4">
                     <div className="flex items-center justify-between border-b border-[#262626] pb-2.5">

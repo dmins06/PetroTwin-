@@ -35,9 +35,9 @@ export function XaiPanel({
       {explanation.status === "unavailable" && (
         <div
           role="status"
-          className="border border-amber-800/70 bg-[#151108] px-4 py-3 text-xs text-amber-200"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-[#151108] dark:text-amber-200"
         >
-          <span className="font-mono font-semibold uppercase tracking-wider text-amber-400">
+          <span className="font-mono font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
             TREESHAP UNAVAILABLE:
           </span>{" "}
           {explanation.unavailable_reason ?? "SHAP attributions unavailable for this event."} No

@@ -53,9 +53,9 @@
 }
 
 /* Light-mode compatibility overrides for legacy dark-only terminal sub-panels */
-html:not(.dark) .pt-legacy-dark .text-white,
-html:not(.dark) .pt-legacy-dark .text-zinc-100,
-html:not(.dark) .pt-legacy-dark .text-zinc-200 {
+html:not(.dark) .pt-legacy-dark :not(button).text-white,
+html:not(.dark) .pt-legacy-dark :not(button).text-zinc-100,
+html:not(.dark) .pt-legacy-dark :not(button).text-zinc-200 {
   color: #0f172a !important;
 }
 

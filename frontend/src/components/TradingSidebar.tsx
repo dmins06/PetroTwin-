@@ -168,7 +168,7 @@ export function TradingSidebar({
         </ul>
       </nav>
 
-      <div className="border-t border-slate-200 px-4 py-4 text-xs dark:border-white/[0.06]">
+      <div className="border-t border-slate-200 px-4 pb-14 pt-4 text-xs dark:border-white/[0.06] lg:pb-6">
         <div className="flex items-center justify-between gap-2">
           <span className="text-slate-500 dark:text-zinc-400">{t.system}</span>
           <span className="inline-flex items-center gap-1.5 font-medium">

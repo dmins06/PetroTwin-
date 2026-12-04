@@ -460,7 +460,7 @@ export function PriceChart({
               onClick={() => setRange(item.key)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 range === item.key
-                  ? "bg-slate-900 text-white shadow-sm dark:bg-white dark:text-zinc-950"
+                  ? "bg-sky-600 text-white shadow-sm dark:bg-white dark:text-zinc-950"
                   : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
               }`}
             >
