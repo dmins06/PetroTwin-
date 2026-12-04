@@ -5,7 +5,7 @@ services:
     plan: free
     autoDeploy: false
     healthCheckPath: /health
-    buildCommand: pip install --upgrade pip && pip install -e ".[api,models,mysql]"
+    buildCommand: pip install --upgrade pip && pip install -e ".[api,models,mysql]" && pip install --force-reinstall "PyYAML==6.0.3" "joblib==1.5.3" "numpy==2.5.1" "pandas==3.0.3" "scikit-learn==1.9.0" "shap==0.54.1" "statsmodels==0.15.0" "xgboost==3.4.1" && pip check
     startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 30
     envVars:
       - key: PYTHON_VERSION
