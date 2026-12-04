@@ -110,7 +110,8 @@ jobs:
             "scikit-learn==1.9.0" \
             "shap==0.54.1" \
             "statsmodels==0.15.0" \
-            "xgboost==3.4.1"
+            "xgboost==3.4.1" \
+            pyarrow
 
       - name: Validate database configuration
         shell: bash
