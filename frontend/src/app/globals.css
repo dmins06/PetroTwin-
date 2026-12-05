@@ -3,26 +3,47 @@
 @tailwind utilities;
 
 @layer base {
-  html,
-  body {
-    background-color: #07080a;
-    color: #f4f4f5;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    -webkit-font-smoothing: antialiased;
+  :root {
+    --bg-app: #f4f6f9;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f8fafc;
+    --border-subtle: rgba(15, 23, 42, 0.1);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    color-scheme: light;
+  }
+
+  html.dark {
+    --bg-app: #07080a;
+    --bg-surface: #0e1014;
+    --bg-elevated: #151820;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --text-primary: #f4f4f5;
+    --text-secondary: #a1a1aa;
+    --text-muted: #71717a;
     color-scheme: dark;
   }
 
+  html,
+  body {
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
   * {
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: var(--border-subtle);
   }
 
   ::selection {
     background-color: rgba(34, 197, 94, 0.25);
-    color: #ffffff;
   }
 
   :focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.7);
+    outline: 2px solid #0284c7;
     outline-offset: 2px;
   }
 }
@@ -31,21 +52,73 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle dark scrollbar matching the financial terminal surface */
+/* Light-mode compatibility overrides for legacy dark-only terminal sub-panels */
+html:not(.dark) .pt-legacy-dark :not(button).text-white,
+html:not(.dark) .pt-legacy-dark :not(button).text-zinc-100,
+html:not(.dark) .pt-legacy-dark :not(button).text-zinc-200 {
+  color: #0f172a !important;
+}
+
+html:not(.dark) .pt-legacy-dark [class*="bg-[#101010]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#0e1014]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#0c0c0c]"] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html:not(.dark) .pt-legacy-dark [class*="bg-[#080808]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#07080a]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#050505]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#151515]"] {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html:not(.dark) .pt-legacy-dark [class*="border-[#262626]"],
+html:not(.dark) .pt-legacy-dark [class*="border-[#1a1a1a]"],
+html:not(.dark) .pt-legacy-dark [class*="divide-[#262626]"],
+html:not(.dark) .pt-legacy-dark [class*="divide-[#1a1a1a]"] {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html:not(.dark) .pt-legacy-dark .text-zinc-300,
+html:not(.dark) .pt-legacy-dark .text-zinc-400,
+html:not(.dark) .pt-legacy-dark [class*="text-[#A1A1AA]"] {
+  color: #475569 !important;
+}
+
+html:not(.dark) .pt-legacy-dark .text-zinc-500,
+html:not(.dark) .pt-legacy-dark [class*="text-[#71717A]"] {
+  color: #64748b !important;
+}
+
+html:not(.dark) .pt-legacy-dark .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html:not(.dark) .pt-legacy-dark .text-red-400 {
+  color: #dc2626 !important;
+}
+
+html:not(.dark) .pt-legacy-dark .text-amber-400 {
+  color: #b45309 !important;
+}
+
+/* Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #07080a;
+  background: var(--bg-app);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(100, 116, 139, 0.35);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(100, 116, 139, 0.55);
 }

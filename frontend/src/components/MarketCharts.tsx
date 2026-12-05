@@ -15,11 +15,13 @@ function SimpleMarketLineChart({
   unit,
   points,
   formatVal,
+  strokeColor,
 }: {
   title: string;
   unit: string;
   points: MarketPoint[];
   formatVal: (v: number) => string;
+  strokeColor: string;
 }) {
   const [hovered, setHovered] = useState<MarketPoint | null>(null);
 
@@ -83,21 +85,21 @@ function SimpleMarketLineChart({
           const y = yPos(t);
           return (
             <g key={t}>
-              <line x1={ml} y1={y} x2={width - mr} y2={y} stroke="#1f1f1f" strokeDasharray="2 3" />
-              <text x={ml - 6} y={y + 3} textAnchor="end" fontSize="9" fontFamily="monospace" fill="#71717A">
+              <line x1={ml} y1={y} x2={width - mr} y2={y} stroke="rgba(148,163,184,0.28)" strokeDasharray="2 3" />
+              <text x={ml - 6} y={y + 3} textAnchor="end" fontSize="9" fontFamily="monospace" fill="#64748B">
                 {formatVal(t)}
               </text>
             </g>
           );
         })}
-        {points.length > 1 && <path d={path} fill="none" stroke="#D4D4D8" strokeWidth="1.6" />}
+        {points.length > 1 && <path d={path} fill="none" stroke={strokeColor} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />}
         {points.map((pt, i) => (
           <circle
             key={`${pt.tsMs}-${i}`}
             cx={xPos(pt.tsMs)}
             cy={yPos(pt.value)}
-            r={hovered === pt ? 4.5 : 2.5}
-            fill="#FFFFFF"
+            r={hovered === pt ? 5 : 2.8}
+            fill={strokeColor}
             className="cursor-pointer"
             onMouseEnter={() => setHovered(pt)}
           />
@@ -157,12 +159,14 @@ export function MarketCharts({
         unit="USD / BARREL"
         points={brentPoints}
         formatVal={(v) => v.toFixed(2)}
+        strokeColor="#D97706"
       />
       <SimpleMarketLineChart
         title="USD / VND Exchange Rate (SBV · Algolab)"
         unit="VND / USD"
         points={fxPoints}
         formatVal={(v) => Math.round(v).toLocaleString("vi-VN")}
+        strokeColor="#0284C7"
       />
     </div>
   );
