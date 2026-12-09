@@ -38,10 +38,8 @@ import {
   ErrorPanel,
   FallbackBanner,
   LoadingPanel,
-  StaleDataBanner,
 } from "./StatePanels";
 import { NAV_ITEMS, type SectionId, TradingSidebar } from "./TradingSidebar";
-import { XaiPanel } from "./XaiPanel";
 
 function loggedRowToForecastItem(row: LoggedForecastRow): ProductForecastItem {
   const withBogAvailable = row.scenario_with_bog !== null && Number.isFinite(row.scenario_with_bog);
@@ -58,7 +56,6 @@ function loggedRowToForecastItem(row: LoggedForecastRow): ProductForecastItem {
       price: "available",
       bog_probability: row.bog_probability !== null ? "available" : "unavailable",
       bog_scenario: withBogAvailable ? "available" : "unavailable",
-      explanation: row.explanation?.status ?? "unavailable",
     },
     scenario_no_bog: {
       predicted_price: row.scenario_no_bog,
@@ -84,29 +81,6 @@ function loggedRowToForecastItem(row: LoggedForecastRow): ProductForecastItem {
       confidence_band: "logged",
       calibration_verified: false,
       provisional_note: "Logged provisional binary P(SPEND) record (calibration_verified=false).",
-    },
-    explanation: row.explanation ?? {
-      status: "unavailable",
-      unavailable_reason: "No explanation payload persisted on this historical forecast record.",
-      causal_interpretation: false,
-      explainer_model: "xgboost-t31-tuned-v1",
-      base_value: null,
-      y_pred_explained: null,
-      top_driver: null,
-      contributions_vnd: {},
-      top_features: [],
-      specification_status: {
-        original_verified_questions: [],
-        supplementary_questions: [],
-        verified_questions: [],
-        unresolved_questions: [],
-        verified_count: 0,
-        unresolved_count: 0,
-        q6_spec_source: "supplementary_specification",
-        q6_spec_doc: "docs/T33_Q6_Specification.md",
-        t33_completion_status: "DONE_WITH_SUPPLEMENTARY_Q6",
-      },
-      answers: {},
     },
   };
 }
@@ -297,27 +271,88 @@ export function PetroTwinWorkspace() {
     }
   }, [selectedProduct, loading, errorMsg, loadProductHistory]);
 
-  // Auto-generate an initial non-persisted live forecast once core data is ready so
-  // users immediately see BOTH the Actual Price line and Forecast line on the chart.
+  // Hydrate latest persisted forecast from TiDB/DB automatically on load (and when modelRole changes).
+  // In Production, NEVER fabricate or fall back to a non-persisted preview when
+  // `/api/v1/forecasts/latest` is empty or fails; surface unavailable/empty state clearly.
+  // Only allow optional local preview fallback on localhost in non-production development.
   useEffect(() => {
-    if (!loading && !errorMsg && productsData && !autoForecastedRef.current) {
-      autoForecastedRef.current = true;
-      void petroTwinApi
-        .createForecast({
-          product_ids: [...TARGET_PRODUCTS],
-          model_role: modelRole,
-          persist_to_log: false,
-          trigger_source: "nextjs_auto_preview",
-        })
-        .then((res) => {
-          setForecastBatch(res);
-          setLastUpdated(res.forecasted_at_utc);
-        })
-        .catch(() => {
-          // Non-fatal: user can still trigger forecast manually
-        });
-    }
-  }, [loading, errorMsg, productsData, modelRole]);
+    if (loading || errorMsg || !productsData) return;
+    let cancelled = false;
+    const isLocalDev =
+      process.env.NODE_ENV !== "production" &&
+      typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+    const hydrateLatest = async () => {
+      try {
+        const latest = await petroTwinApi.getLatestForecasts(modelRole);
+        if (cancelled) return;
+        if (latest.available && latest.forecasts.length > 0) {
+          autoForecastedRef.current = true;
+          setForecastBatch({
+            batch_id: latest.batch_id ?? "",
+            forecasted_at_utc: latest.latest_forecasted_at_utc ?? latest.forecasted_at_utc ?? "",
+            timezone: latest.timezone ?? "Asia/Ho_Chi_Minh",
+            currency: latest.currency ?? "VND",
+            package_id: latest.package_id ?? health?.package_id ?? "petrotwin-m4-v1",
+            package_version: latest.package_version ?? health?.package_version ?? "1.0.0",
+            model_role: latest.model_role ?? modelRole,
+            model_version: latest.model_version ?? "",
+            dataset_run_id: latest.dataset_run_id ?? health?.dataset_run_id ?? "",
+            disclaimer: latest.disclaimer,
+            forecasts: latest.forecasts,
+          });
+          if (latest.latest_forecasted_at_utc) {
+            setLastUpdated(latest.latest_forecasted_at_utc);
+          }
+          return;
+        }
+        // Empty persisted store: clear batch in Production instead of fabricating a preview
+        if (!isLocalDev) {
+          setForecastBatch(null);
+          return;
+        }
+      } catch (err) {
+        if (!cancelled && !isLocalDev) {
+          setForecastBatch(null);
+          setErrorMsg(
+            err instanceof PetroTwinApiError
+              ? `Latest persisted forecast unavailable (${err.statusCode}): ${err.message}`
+              : "Latest persisted forecast is currently unavailable from PetroTwin API."
+          );
+          return;
+        }
+      }
+
+      if (!cancelled && isLocalDev && !autoForecastedRef.current) {
+        autoForecastedRef.current = true;
+        try {
+          const res = await petroTwinApi.createForecast({
+            product_ids: [...TARGET_PRODUCTS],
+            model_role: modelRole,
+            persist_to_log: false,
+            trigger_source: "nextjs_local_dev_preview",
+          });
+          if (!cancelled) {
+            setForecastBatch(res);
+            setLastUpdated(res.forecasted_at_utc);
+          }
+        } catch {
+          // Non-fatal in local dev: user can still trigger forecast manually
+        }
+      }
+    };
+
+    void hydrateLatest();
+    const intervalId = window.setInterval(() => {
+      void loadCoreData();
+    }, 5 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [loading, errorMsg, productsData, modelRole, health, loadCoreData]);
 
   const activeForecast: ProductForecastItem | null = useMemo(() => {
     if (selectedLoggedRow && selectedLoggedRow.product_id === selectedProduct) {
@@ -342,7 +377,6 @@ export function PetroTwinWorkspace() {
   const selectedProductMeta =
     productsData?.products.find((p) => p.product_id === selectedProduct) ?? null;
   const freshnessSources = metricsData?.freshness?.sources ?? statusData?.freshness?.sources ?? {};
-  const anyStale = Boolean(metricsData?.freshness?.any_stale ?? health?.any_data_stale);
 
   const forecastDeltaNoBog =
     activeForecast &&
@@ -399,20 +433,14 @@ export function PetroTwinWorkspace() {
                         : `${t.errorPrefix} ${readyInfo.status}`
                       : t.apiConnecting}
                   </span>
-                  <span className="text-slate-300 dark:text-zinc-600">·</span>
-                  <span
-                    className={
-                      anyStale
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-emerald-600 dark:text-emerald-400"
-                    }
-                  >
-                    {anyStale ? t.staleWarning : t.freshData}
+                  <span className="text-slate-300 dark:text-[#2B3139]">·</span>
+                  <span className="font-medium text-slate-700 dark:text-[#EAECEF]">
+                    {getProductLabel(selectedProduct, locale)}
                   </span>
                   {lastUpdated && (
                     <>
-                      <span className="hidden text-slate-300 dark:text-zinc-600 sm:inline">·</span>
-                      <span className="hidden tabular-nums sm:inline">
+                      <span className="hidden text-slate-300 dark:text-[#2B3139] sm:inline">·</span>
+                      <span className="hidden font-mono tabular-nums sm:inline">
                         {t.updatedAt} {formatShortTime(lastUpdated)} UTC
                       </span>
                     </>
@@ -524,8 +552,7 @@ export function PetroTwinWorkspace() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 p-4 lg:p-6">
-          <StaleDataBanner sources={freshnessSources} locale={locale} />
+        <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 p-4 lg:p-5">
           {errorMsg && (
             <ErrorPanel
               title={t.connectionErrorTitle}
@@ -540,63 +567,11 @@ export function PetroTwinWorkspace() {
             <LoadingPanel label={t.loadingApi} />
           ) : (
             <>
-              {/* OVERVIEW — Chart-First Intuitive Layout */}
+              {/* OVERVIEW — Operational Trading Terminal Layout */}
               {section === "overview" && (
                 <section className="space-y-4">
-                  {/* Compact Secondary Context Bar: Market inputs + Model + Status */}
-                  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-sm dark:border-white/[0.06] dark:bg-[#0e1014] dark:shadow-none sm:text-sm">
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-slate-500 dark:text-zinc-400">Brent</span>
-                        <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
-                          {productsData?.latest_market.brent_usd_per_barrel !== null &&
-                          productsData?.latest_market.brent_usd_per_barrel !== undefined
-                            ? `${productsData.latest_market.brent_usd_per_barrel} USD/bbl`
-                            : t.noData}
-                        </span>
-                        {productsData?.latest_market.brent_observation_date && (
-                          <span className="text-xs text-slate-400 dark:text-zinc-500">
-                            ({productsData.latest_market.brent_observation_date})
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-slate-500 dark:text-zinc-400">USD/VND</span>
-                        <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
-                          {productsData?.latest_market.usd_vnd_rate !== null &&
-                          productsData?.latest_market.usd_vnd_rate !== undefined
-                            ? `${productsData.latest_market.usd_vnd_rate.toLocaleString(numberLocale)} VND`
-                            : t.noData}
-                        </span>
-                        {productsData?.latest_market.fx_observation_date && (
-                          <span className="text-xs text-slate-400 dark:text-zinc-500">
-                            ({productsData.latest_market.fx_observation_date})
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
-                      <span>
-                        {t.modelLabel}:{" "}
-                        <strong className="font-medium text-slate-800 dark:text-zinc-200">
-                          {modelRole === "primary"
-                            ? (health?.primary_model_version ?? "SARIMAX")
-                            : (health?.backup_model_version ?? "XGBoost")}
-                        </strong>
-                      </span>
-                      <span>
-                        {t.packageLabel}:{" "}
-                        <strong className="font-medium text-slate-800 dark:text-zinc-200">
-                          {health?.package_id ?? "—"}
-                        </strong>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Product Selector Strip */}
-                  <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                  {/* Product Selector Ticker Strip */}
+                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                     {targetProductsMeta.map((p) => {
                       if (!p) return null;
                       const isActive = p.product_id === selectedProduct;
@@ -606,47 +581,286 @@ export function PetroTwinWorkspace() {
                           type="button"
                           onClick={() => setSelectedProduct(p.product_id)}
                           aria-pressed={isActive}
-                          className={`rounded-xl px-4 py-3 text-left transition ${
+                          className={`rounded-lg px-3.5 py-2.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
                             isActive
-                              ? "border-2 border-sky-600 bg-sky-50/70 shadow-sm dark:border-sky-400/70 dark:bg-sky-500/10"
-                              : "border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-white/[0.06] dark:bg-[#0e1014] dark:hover:border-white/15 dark:hover:bg-white/[0.04]"
+                              ? "border border-sky-600 bg-sky-50/70 dark:border-[#3B82F6] dark:bg-[#161B26]"
+                              : "border border-slate-200 bg-white hover:border-slate-300 dark:border-[#1E232D] dark:bg-[#101319] dark:hover:border-[#2B3139]"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-xs font-semibold text-slate-700 dark:text-zinc-200">
+                            <span className="truncate text-xs font-medium text-slate-600 dark:text-[#848E9C]">
                               {getProductLabel(p.product_id, locale)}
                             </span>
                             {isActive && (
-                              <span className="h-2 w-2 shrink-0 rounded-full bg-sky-600 dark:bg-sky-400" />
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-600 dark:bg-[#3B82F6]" />
                             )}
                           </div>
-                          <div className="mt-1.5 text-base font-bold tabular-nums text-slate-900 dark:text-white sm:text-lg">
+                          <div className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-900 dark:text-white">
                             {formatVnd(p.latest_price, "")}
-                            <span className="ml-1 text-xs font-normal text-slate-500 dark:text-zinc-400">
+                            <span className="ml-1 text-[11px] font-normal text-slate-500 dark:text-[#848E9C]">
                               {p.unit_code}
                             </span>
-                          </div>
-                          <div className="mt-0.5 text-xs text-slate-500 dark:text-zinc-500">
-                            {t.effectiveLabel}: {formatShortTime(p.latest_effective_at_local).slice(0, 10)}
                           </div>
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* HERO: Combined Actual vs Forecast Price Chart */}
-                  <PriceChart
-                    official={historyData?.official_actuals ?? []}
-                    forecasts={historyData?.continuous_forecasts ?? []}
-                    liveForecast={activeForecast}
-                    unitCode={selectedUnit}
-                    productLabel={getProductLabel(selectedProduct, locale)}
-                    locale={locale}
-                    theme={theme}
-                  />
+                  {/* Top Metric Strip: Actual, Latest Forecast, Delta, Target Effective Date */}
+                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+                      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
+                        {t.latestActual}
+                      </div>
+                      <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-700 dark:text-[#00C087]">
+                        {formatVnd(selectedProductMeta?.latest_price, selectedUnit)}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500 dark:text-[#848E9C]">
+                        {t.effectiveLabel}:{" "}
+                        {formatShortTime(selectedProductMeta?.latest_effective_at_local).slice(0, 10)}
+                      </div>
+                    </div>
 
-                  {/* Forecast & BOG Snapshot + What-If Simulator */}
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/[0.07] dark:bg-[#0e1014] dark:shadow-none sm:p-5">
+                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+                      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
+                        {t.latestForecast}
+                      </div>
+                      <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-sky-700 dark:text-[#3B82F6]">
+                        {activeForecast
+                          ? formatVnd(
+                              activeForecast.scenario_no_bog.predicted_price,
+                              activeForecast.unit_code
+                            )
+                          : t.noData}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-[#848E9C]">
+                        {activeForecast?.scenario_no_bog.model_version ?? "—"}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+                      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
+                        {t.chart.comparisonBadge}
+                      </div>
+                      <div
+                        className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
+                          forecastDeltaNoBog === null
+                            ? "text-slate-500 dark:text-[#848E9C]"
+                            : forecastDeltaNoBog > 0
+                              ? "text-emerald-700 dark:text-[#00C087]"
+                              : forecastDeltaNoBog < 0
+                                ? "text-red-600 dark:text-[#F6465D]"
+                                : "text-slate-700 dark:text-[#EAECEF]"
+                        }`}
+                      >
+                        {forecastDeltaNoBog !== null
+                          ? formatDelta(forecastDeltaNoBog, selectedUnit)
+                          : "—"}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500 dark:text-[#848E9C]">
+                        {forecastDeltaNoBog === null
+                          ? t.noData
+                          : forecastDeltaNoBog > 0
+                            ? t.chart.upLabel
+                            : forecastDeltaNoBog < 0
+                              ? t.chart.downLabel
+                              : t.chart.flatLabel}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+                      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
+                        {t.targetPeriod}
+                      </div>
+                      <div className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-900 dark:text-white">
+                        {activeForecast
+                          ? formatShortTime(activeForecast.target_effective_at_local).slice(0, 16)
+                          : "—"}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-[#848E9C]">
+                        {t.packageLabel}: {health?.package_id ?? "—"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Primary Terminal Workspace: Main Dual-Line Chart (9 cols) + Market/Forecast Side Panel (3 cols) */}
+                  <div className="grid gap-4 xl:grid-cols-12">
+                    <div className="xl:col-span-9">
+                      <PriceChart
+                        official={historyData?.official_actuals ?? []}
+                        forecasts={historyData?.continuous_forecasts ?? []}
+                        liveForecast={activeForecast}
+                        productId={selectedProduct}
+                        unitCode={selectedUnit}
+                        productLabel={getProductLabel(selectedProduct, locale)}
+                        locale={locale}
+                        theme={theme}
+                      />
+                    </div>
+
+                    <aside
+                      aria-label={locale === "en" ? "Market & forecast context" : "Thông số thị trường & dự báo"}
+                      className="flex flex-col gap-3 xl:col-span-3"
+                    >
+                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
+                          {locale === "en" ? "Market Inputs" : "Đầu vào thị trường"}
+                        </h3>
+                        <dl className="mt-3 space-y-3 text-xs">
+                          <div className="flex items-baseline justify-between border-b border-slate-100 pb-2.5 dark:border-[#1E232D]">
+                            <dt className="text-slate-500 dark:text-[#848E9C]">Brent Crude</dt>
+                            <dd className="text-right">
+                              <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                                {productsData?.latest_market.brent_usd_per_barrel !== null &&
+                                productsData?.latest_market.brent_usd_per_barrel !== undefined
+                                  ? `${productsData.latest_market.brent_usd_per_barrel} USD/bbl`
+                                  : t.noData}
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-400 dark:text-[#5E6673]">
+                                {productsData?.latest_market.brent_observation_date ?? "—"}
+                              </div>
+                            </dd>
+                          </div>
+
+                          <div className="flex items-baseline justify-between border-b border-slate-100 pb-2.5 dark:border-[#1E232D]">
+                            <dt className="text-slate-500 dark:text-[#848E9C]">USD / VND</dt>
+                            <dd className="text-right">
+                              <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                                {productsData?.latest_market.usd_vnd_rate !== null &&
+                                productsData?.latest_market.usd_vnd_rate !== undefined
+                                  ? `${productsData.latest_market.usd_vnd_rate.toLocaleString(numberLocale)} VND`
+                                  : t.noData}
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-400 dark:text-[#5E6673]">
+                                {productsData?.latest_market.fx_observation_date ?? "—"}
+                              </div>
+                            </dd>
+                          </div>
+
+                          <div className="flex items-baseline justify-between">
+                            <dt className="text-slate-500 dark:text-[#848E9C]">{t.bogProbability}</dt>
+                            <dd className="text-right">
+                              <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                                {activeForecast ? formatPct(activeForecast.bog_probability.p_spend) : "—"}
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-400 dark:text-[#5E6673]">
+                                {activeForecast?.bog_probability.predicted_label ?? "N/A"}
+                              </div>
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
+                          {locale === "en" ? "Forecast Status" : "Trạng thái dự báo"}
+                        </h3>
+                        <dl className="mt-3 space-y-2 text-xs">
+                          <div className="flex items-center justify-between">
+                            <dt className="text-slate-500 dark:text-[#848E9C]">{t.modelLabel}</dt>
+                            <dd className="font-mono font-medium text-slate-900 dark:text-[#EAECEF]">
+                              {modelRole === "primary"
+                                ? (health?.primary_model_version ?? "SARIMAX")
+                                : (health?.backup_model_version ?? "XGBoost")}
+                            </dd>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <dt className="text-slate-500 dark:text-[#848E9C]">
+                              {locale === "en" ? "Logged points" : "Điểm dự báo"}
+                            </dt>
+                            <dd className="font-mono font-medium tabular-nums text-slate-900 dark:text-[#EAECEF]">
+                              {(historyData?.continuous_forecasts ?? []).length}
+                            </dd>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <dt className="text-slate-500 dark:text-[#848E9C]">
+                              {locale === "en" ? "Actual history" : "Lịch sử giá thật"}
+                            </dt>
+                            <dd className="font-mono font-medium tabular-nums text-slate-900 dark:text-[#EAECEF]">
+                              {(historyData?.official_actuals ?? []).length}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+                    </aside>
+                  </div>
+
+                  {/* Compact Forecast History Table directly below Chart */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 dark:border-[#1E232D]">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-[#EAECEF]">
+                        {locale === "en"
+                          ? `Forecast History · ${getProductLabel(selectedProduct, locale)}`
+                          : `Lịch sử dự báo · ${getProductLabel(selectedProduct, locale)}`}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setSection("history")}
+                        className="text-xs font-medium text-sky-700 hover:underline dark:text-[#3B82F6]"
+                      >
+                        {t.quickTabs.viewHistory}
+                      </button>
+                    </div>
+                    {(historyData?.continuous_forecasts ?? []).length === 0 ? (
+                      <p className="py-5 text-center text-xs text-slate-500 dark:text-[#848E9C]">
+                        {locale === "en"
+                          ? "No persisted forecast history for this product yet."
+                          : "Chưa có lịch sử dự báo đã lưu cho mặt hàng này."}
+                      </p>
+                    ) : (
+                      <div className="mt-2 overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200/80 font-mono text-[11px] uppercase text-slate-500 dark:border-[#1E232D] dark:text-[#848E9C]">
+                              <th className="py-2 pr-3 font-medium">{t.targetPeriod}</th>
+                              <th className="py-2 pr-3 font-medium">
+                                {locale === "en" ? "Forecasted (UTC)" : "Tạo lúc (UTC)"}
+                              </th>
+                              <th className="py-2 pr-3 text-right font-medium">
+                                {locale === "en" ? "Forecast Price" : "Giá dự đoán"}
+                              </th>
+                              <th className="py-2 pr-3 text-right font-medium">
+                                {locale === "en" ? "Actual Price" : "Giá thực tế"}
+                              </th>
+                              <th className="py-2 text-right font-medium">
+                                {locale === "en" ? "Status" : "Trạng thái"}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 font-mono tabular-nums dark:divide-[#1E232D]">
+                            {[...(historyData?.continuous_forecasts ?? [])]
+                              .reverse()
+                              .slice(0, 8)
+                              .map((row) => (
+                                <tr
+                                  key={row.forecast_id}
+                                  className="hover:bg-slate-50 dark:hover:bg-[#161A22]"
+                                >
+                                  <td className="py-2 pr-3 text-slate-700 dark:text-[#EAECEF]">
+                                    {formatShortTime(row.target_effective_at_local).slice(0, 16)}
+                                  </td>
+                                  <td className="py-2 pr-3 text-slate-500 dark:text-[#848E9C]">
+                                    {formatShortTime(row.forecasted_at_utc)}
+                                  </td>
+                                  <td className="py-2 pr-3 text-right font-semibold text-sky-700 dark:text-[#60A5FA]">
+                                    {formatVnd(row.scenario_no_bog, "")}
+                                  </td>
+                                  <td className="py-2 pr-3 text-right text-emerald-700 dark:text-[#00C087]">
+                                    {row.actual_price !== null ? formatVnd(row.actual_price, "") : "—"}
+                                  </td>
+                                  <td className="py-2 text-right text-[11px] uppercase text-slate-500 dark:text-[#848E9C]">
+                                    {row.status}
+                                  </td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Forecast & BOG Snapshot + Optional Manual What-If Simulator */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
                     {activeForecast ? (
                       <>
                         <div className="grid gap-4 sm:grid-cols-3">
@@ -734,17 +948,10 @@ export function PetroTwinWorkspace() {
                           </div>
                         </div>
 
-                        {/* Quick Jump Actions to XAI & History */}
+                        {/* Quick Jump Actions to History */}
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 dark:border-white/[0.06]">
                           <p className="text-xs text-slate-500 dark:text-zinc-400">{t.quickGuide}</p>
                           <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setSection("xai")}
-                              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.09]"
-                            >
-                              {t.quickTabs.viewXai}
-                            </button>
                             <button
                               type="button"
                               onClick={() => setSection("history")}
@@ -1077,7 +1284,7 @@ export function PetroTwinWorkspace() {
                   <div className="border border-[#262626] bg-[#101010] p-4">
                     <div className="flex items-center justify-between border-b border-[#262626] pb-2.5">
                       <span className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                        FORECAST_LOG RECORDS ({historyData?.continuous_forecasts?.length ?? 0}) — CLICK TO INSPECT BOG & XAI
+                        FORECAST_LOG RECORDS ({historyData?.continuous_forecasts?.length ?? 0}) — CLICK TO INSPECT BOG SCENARIOS
                       </span>
                     </div>
                     {!historyData?.continuous_forecasts?.length ? (
@@ -1202,14 +1409,6 @@ export function PetroTwinWorkspace() {
                 </section>
               )}
 
-              {/* 06 · XAI EXPLAINABILITY */}
-              {section === "xai" && (
-                <XaiPanel
-                  explanation={activeForecast?.explanation}
-                  unitCode={activeForecast?.unit_code ?? selectedUnit}
-                />
-              )}
-
               {/* 07 · RECONCILIATION */}
               {section === "reconciliation" && (
                 <section className="space-y-4">
@@ -1287,11 +1486,11 @@ export function PetroTwinWorkspace() {
                     <MetricCard
                       key={srcName}
                       label={srcName.toUpperCase()}
-                      value={`${info.age_days ?? "—"} days`}
-                      sublabel={`Latest: ${info.latest_date ?? "—"} (Max: ${info.max_age_days ?? "—"}d)`}
-                      badge={info.stale ? "STALE" : "FRESH"}
-                      delta={info.stale ? "Threshold exceeded" : "Within threshold"}
-                      deltaTone={info.stale ? "negative" : "positive"}
+                      value={info.latest_date ?? "—"}
+                      sublabel={`Updated cadence: ${info.max_age_days ?? "—"}d`}
+                      badge="TRACKED"
+                      delta={info.latest_date ? "Observation recorded" : "No observations"}
+                      deltaTone="neutral"
                     />
                   ))}
                 </section>

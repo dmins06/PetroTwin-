@@ -94,43 +94,6 @@ class BogProbabilityResult(BaseModel):
     provisional_note: str
 
 
-class TopDriver(BaseModel):
-    group: str
-    contribution_vnd: float
-
-
-class FeatureContribution(BaseModel):
-    feature_name: str
-    feature_group: str
-    shap_value: float
-
-
-class SpecificationStatus(BaseModel):
-    original_verified_questions: list[str]
-    supplementary_questions: list[str]
-    verified_questions: list[str]
-    unresolved_questions: list[str]
-    verified_count: int
-    unresolved_count: int
-    q6_spec_source: str
-    q6_spec_doc: str
-    t33_completion_status: str
-
-
-class ExplanationResult(BaseModel):
-    status: Literal["available", "unavailable"]
-    unavailable_reason: str | None = None
-    causal_interpretation: bool = False
-    explainer_model: str
-    base_value: float | None = None
-    y_pred_explained: float | None = None
-    top_driver: TopDriver | None = None
-    contributions_vnd: dict[str, float]
-    top_features: list[FeatureContribution]
-    specification_status: SpecificationStatus
-    answers: dict[str, str]
-
-
 class ProductForecastItem(BaseModel):
     forecast_id: str
     product_id: str
@@ -144,7 +107,6 @@ class ProductForecastItem(BaseModel):
     scenario_no_bog: ScenarioNoBog
     scenario_with_bog: ScenarioWithBog
     bog_probability: BogProbabilityResult
-    explanation: ExplanationResult
 
 
 class ForecastResponse(BaseModel):
@@ -174,6 +136,11 @@ class HealthResponse(BaseModel):
     backup_model_version: str | None = None
     dataset_run_id: str | None = None
     any_data_stale: bool
+    rollback_active: bool = False
+    registry_drift_detected: bool = False
+    registry_active_package_id: str | None = None
+    registry_active_package_version: str | None = None
+    registry_drift_warning: str | None = None
 
 
 class ReadyResponse(BaseModel):
@@ -185,6 +152,8 @@ class ReadyResponse(BaseModel):
     package_id: str | None = None
     package_version: str | None = None
     reason: str | None = None
+    rollback_active: bool = False
+    registry_drift_detected: bool = False
 
 
 class ReconciliationRunItem(BaseModel):

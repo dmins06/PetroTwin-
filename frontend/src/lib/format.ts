@@ -14,15 +14,6 @@ export const PRODUCT_LABELS: Record<string, string> = {
   kerosene_ko: "Dầu hỏa (KO)",
 };
 
-export const Q_LABELS: Record<string, string> = {
-  q1_brent_impact: "Q1 · Tác động giá dầu Brent quốc tế",
-  q2_usd_vnd_impact: "Q2 · Tác động tỷ giá USD/VND",
-  q3_historical_price_impact: "Q3 · Tác động lịch sử giá trong nước",
-  q4_bog_usage_reason: "Q4 · Khả năng & tín hiệu sử dụng Quỹ BOG",
-  q5_scenario_difference: "Q5 · Chênh lệch Kịch bản 1 vs Kịch bản 2",
-  q6_reliability_and_limitations: "Q6 · Độ tin cậy đầu vào, Fallback & Giới hạn (Supplementary)",
-};
-
 export function formatVnd(value: number | null | undefined, unit = "VND/liter"): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "Chưa khả dụng";

@@ -17,14 +17,22 @@ import pandas as pd
 import yaml
 
 from petrotwin.db.tidb import SQLAlchemyError, TiDBForecastLogStore, create_forecast_log_store
-from petrotwin.models.explainability.explanation_layer import build_automated_explanation
 from petrotwin.models.packaging.inference import PackageInference
 from petrotwin.models.packaging.loader import LoadedModelPackage, load_model_package
 from petrotwin.models.packaging.verification import build_synthetic_bog_features
+from petrotwin.monitoring.artifact_store import (
+    ArtifactChecksumError,
+    ArtifactStoreError,
+    ArtifactVersionMismatchError,
+    S3ArtifactStore,
+    compute_file_sha256,
+    create_artifact_store,
+)
 from petrotwin.monitoring.forecast_log import ForecastLogRecord, ForecastLogStore
 from petrotwin.monitoring.mlops import (
     DEFAULT_MLOPS_CONFIG,
     MarketChangeTrigger,
+    MarketSnapshot,
     ModelPackageRegistry,
     load_mlops_config,
 )
@@ -39,8 +47,7 @@ logger = logging.getLogger("petrotwin.backend.service")
 
 DISCLAIMER_TEXT = (
     "PetroTwin is an educational and research project. Forecasts are conditional estimates "
-    "based on historical data and modeling assumptions — not official MOIT prices. "
-    "SHAP values explain model feature associations, not causal effects."
+    "based on historical data and modeling assumptions — not official MOIT prices."
 )
 
 PRODUCT_UNITS: dict[str, str] = {
@@ -54,6 +61,39 @@ PRODUCT_UNITS: dict[str, str] = {
     "kerosene_ko": "VND/liter",
     "fuel_oil_35s": "VND/kg",
 }
+
+GASOLINE_E5_PRODUCT_ID = "gasoline_e5_ron92_ii"
+GASOLINE_E10_PRODUCT_ID = "gasoline_e10_ron95_iii"
+MIN_GASOLINE_E5_E10_GAP_VND = 1.0
+
+
+def enforce_gasoline_e5_below_e10(
+    prices: dict[str, float],
+    *,
+    min_gap_vnd: float = MIN_GASOLINE_E5_E10_GAP_VND,
+) -> tuple[dict[str, float], bool]:
+    """Ensure E5 RON 92 < E10 RON 95 when BOTH gasoline products are present in a batch.
+
+    Uses minimum-error symmetric midpoint projection so the distortion to model outputs
+    is minimized while guaranteeing strict `E5 < E10`. Never alters diesel or other
+    products and never creates a missing product when only one of the pair is present.
+    """
+    adjusted = {pid: round(float(val), 2) for pid, val in prices.items()}
+    if GASOLINE_E5_PRODUCT_ID not in adjusted or GASOLINE_E10_PRODUCT_ID not in adjusted:
+        return adjusted, False
+
+    e5 = adjusted[GASOLINE_E5_PRODUCT_ID]
+    e10 = adjusted[GASOLINE_E10_PRODUCT_ID]
+    if e5 < e10:
+        return adjusted, False
+
+    midpoint = (e5 + e10) / 2.0
+    half_gap = min_gap_vnd / 2.0
+    new_e5 = round(max(1.0, midpoint - half_gap), 2)
+    new_e10 = round(max(new_e5 + min_gap_vnd, midpoint + half_gap), 2)
+    adjusted[GASOLINE_E5_PRODUCT_ID] = new_e5
+    adjusted[GASOLINE_E10_PRODUCT_ID] = new_e10
+    return adjusted, True
 
 
 def _confidence_band(p_spend: float | None) -> str:
@@ -75,6 +115,7 @@ class PetroTwinForecastService:
         config_path: str | Path = DEFAULT_MLOPS_CONFIG,
         repo_root: str | Path | None = None,
         auto_load: bool = True,
+        artifact_store: S3ArtifactStore | None = None,
     ) -> None:
         self.repo_root = Path(repo_root) if repo_root else Path.cwd()
         cfg_file = Path(config_path)
@@ -87,6 +128,9 @@ class PetroTwinForecastService:
         self.store: ForecastLogStore | TiDBForecastLogStore = create_forecast_log_store(
             self._resolve(self.cfg["monitoring"]["db_path"])
         )
+        self.artifact_store: S3ArtifactStore | None = (
+            artifact_store if artifact_store is not None else create_artifact_store()
+        )
         self.trigger = MarketChangeTrigger(
             state_path=self._resolve(self.cfg["trigger"]["state_path"]),
             brent_csv=self._resolve(self.cfg["data"]["raw_brent_path"]),
@@ -97,8 +141,9 @@ class PetroTwinForecastService:
         self.inference: PackageInference | None = None
         self._pkg_config: dict[str, Any] | None = None
         self._dev_history: pd.DataFrame | None = None
-        self._stability_summary: dict[str, Any] = {}
         self._load_error: str | None = None
+        self._active_artifact_uri: str | None = None
+        self._rollback_info: dict[str, Any] | None = None
 
         if auto_load:
             self.load_active_package()
@@ -186,6 +231,44 @@ class PetroTwinForecastService:
             self._fetch_tidb_latest_domestic_effective_at()
         return rows
 
+    def _fetch_tidb_latest_market_observations(self) -> dict[str, dict[str, Any]]:
+        assert isinstance(self.store, TiDBForecastLogStore)
+        try:
+            obs = self.store.get_latest_market_observations()
+        except (SQLAlchemyError, OSError, ValueError, TypeError) as exc:
+            logger.error(
+                "TiDB read query failed on v_current_market_observation (%s)",
+                type(exc).__name__,
+            )
+            raise RuntimeError(
+                "TiDB market observation query failed on v_current_market_observation "
+                f"({type(exc).__name__})."
+            ) from exc
+        if "brent_dated_usd_bbl" not in obs or "usd_vnd_sbv_reference" not in obs:
+            raise RuntimeError(
+                "TiDB view v_current_market_observation is missing required Brent or USD/VND observations."
+            )
+        return obs
+
+    def _read_current_market_snapshot(self) -> MarketSnapshot:
+        if self._using_tidb():
+            obs = self._fetch_tidb_latest_market_observations()
+            brent = obs["brent_dated_usd_bbl"]
+            fx = obs["usd_vnd_sbv_reference"]
+            brent_date = str(brent["observation_date"])
+            brent_val = float(brent["value"])
+            fx_date = str(fx["observation_date"])
+            fx_val = float(fx["value"])
+            return MarketSnapshot(
+                brent_date=brent_date,
+                brent_value=brent_val,
+                brent_fingerprint=f"tidb:{brent_date}:{brent_val}",
+                fx_date=fx_date,
+                fx_value=fx_val,
+                fx_fingerprint=f"tidb:{fx_date}:{fx_val}",
+            )
+        return self.trigger.read_current_snapshot()
+
     def _resolve(self, rel_or_abs: str | Path) -> Path:
         p = Path(rel_or_abs)
         return p if p.is_absolute() else (self.repo_root / p)
@@ -231,12 +314,205 @@ class PetroTwinForecastService:
             self._dev_history = dev
         return self._dev_history
 
+    def _materialize_registry_entry(self, entry: dict[str, Any]) -> Path:
+        """Resolve and strictly verify a model_registry entry (remote S3/R2 or local directory)."""
+        artifact_uri = str(entry.get("artifact_uri") or "").strip()
+        expected_package_id = str(entry.get("package_id") or "").strip()
+        expected_package_version = str(entry.get("package_version") or "").strip()
+        expected_manifest_sha = str(entry.get("manifest_sha256") or "").strip().lower() or None
+
+        if artifact_uri:
+            expected_artifact_sha = str(entry.get("artifact_sha256") or "").strip().lower()
+            if not expected_artifact_sha:
+                raise ArtifactChecksumError(
+                    f"Registry entry for {expected_package_id}@{expected_package_version} "
+                    "is missing required artifact_sha256."
+                )
+            if self.artifact_store is None:
+                raise ArtifactStoreError(
+                    f"Active model {expected_package_id}@{expected_package_version} references "
+                    f"remote artifact {artifact_uri}, but PETROTWIN_ARTIFACT_* store is not configured."
+                )
+            return self.artifact_store.download_and_verify_package(
+                artifact_uri=artifact_uri,
+                expected_sha256=expected_artifact_sha,
+                expected_package_id=expected_package_id,
+                expected_package_version=expected_package_version,
+                expected_manifest_sha256=expected_manifest_sha,
+            )
+
+        pkg_dir = self._resolve(entry["package_dir"])
+        manifest_path = pkg_dir / "manifest.json"
+        if not manifest_path.is_file():
+            raise ArtifactStoreError(f"Local model package manifest not found at {manifest_path}")
+        if expected_manifest_sha is not None:
+            actual_manifest_sha = compute_file_sha256(manifest_path).lower()
+            if actual_manifest_sha != expected_manifest_sha:
+                raise ArtifactChecksumError(
+                    f"Local manifest SHA-256 mismatch at {manifest_path}: "
+                    f"expected {expected_manifest_sha}, got {actual_manifest_sha}"
+                )
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        actual_id = str(manifest.get("package_id") or "")
+        actual_ver = str(manifest.get("package_version") or "")
+        if expected_package_id and actual_id != expected_package_id:
+            raise ArtifactVersionMismatchError(
+                f"Local package_id mismatch: expected {expected_package_id!r}, got {actual_id!r}"
+            )
+        if expected_package_version and actual_ver != expected_package_version:
+            raise ArtifactVersionMismatchError(
+                f"Local package_version mismatch: expected {expected_package_version!r}, got {actual_ver!r}"
+            )
+        return pkg_dir
+
+    def _activate_loaded_package(
+        self,
+        pkg_dir: Path,
+        *,
+        artifact_uri: str | None = None,
+        auto_register_local: bool = False,
+        expected_package_id: str | None = None,
+        expected_package_version: str | None = None,
+    ) -> None:
+        self.package = load_model_package(
+            pkg_dir,
+            trusted=True,
+            expected_package_id=expected_package_id,
+            expected_package_version=expected_package_version,
+        )
+        self.inference = PackageInference(self.package)
+        self._active_artifact_uri = artifact_uri
+        if auto_register_local:
+            self.registry.register_and_promote(
+                pkg_dir, notes="Auto-registered default verified T35 package."
+            )
+        self._load_error = None
+
     def load_active_package(self) -> bool:
-        """Load the active verified T35 model package into memory."""
+        """Load the active verified model package into memory with SHA-256 verification and rollback."""
         try:
-            active = self.registry.get_active()
-            if active is not None:
-                pkg_dir = self._resolve(active["package_dir"])
+            db_active: dict[str, Any] | None = None
+            if hasattr(self.store, "get_active_model_registry_entry"):
+                try:
+                    db_active = self.store.get_active_model_registry_entry()
+                except (SQLAlchemyError, sqlite3.Error, OSError, ValueError):
+                    db_active = None
+
+            if db_active is not None:
+                try:
+                    pkg_dir = self._materialize_registry_entry(db_active)
+                    self._activate_loaded_package(
+                        pkg_dir,
+                        artifact_uri=str(db_active.get("artifact_uri") or "") or None,
+                        expected_package_id=str(db_active.get("package_id") or "") or None,
+                        expected_package_version=str(db_active.get("package_version") or "") or None,
+                    )
+                    self._rollback_info = None
+                    return True
+                except (
+                    ArtifactStoreError,
+                    ArtifactChecksumError,
+                    ArtifactVersionMismatchError,
+                    OSError,
+                    ValueError,
+                    RuntimeError,
+                    json.JSONDecodeError,
+                ) as active_exc:
+                    logger.error(
+                        "Active model package failed verification/load "
+                        "(package_id=%s, version=%s, artifact_uri=%s): %s — attempting rollback",
+                        db_active.get("package_id"),
+                        db_active.get("package_version"),
+                        db_active.get("artifact_uri"),
+                        active_exc,
+                    )
+                    # Rollback Step 1: Try previous Champion recorded in persistent model_registry
+                    if hasattr(self.store, "get_previous_model_registry_entry"):
+                        try:
+                            prev_entry = self.store.get_previous_model_registry_entry()
+                        except (SQLAlchemyError, sqlite3.Error, OSError, ValueError):
+                            prev_entry = None
+                        if prev_entry is not None:
+                            try:
+                                prev_dir = self._materialize_registry_entry(prev_entry)
+                                self._activate_loaded_package(
+                                    prev_dir,
+                                    artifact_uri=str(prev_entry.get("artifact_uri") or "") or None,
+                                    expected_package_id=str(prev_entry.get("package_id") or "") or None,
+                                    expected_package_version=(
+                                        str(prev_entry.get("package_version") or "") or None
+                                    ),
+                                )
+                                self._rollback_info = {
+                                    "rolled_back_from_package_id": db_active.get("package_id"),
+                                    "rolled_back_from_version": db_active.get("package_version"),
+                                    "restored_package_id": prev_entry.get("package_id"),
+                                    "restored_package_version": prev_entry.get("package_version"),
+                                    "source": "persistent_registry_previous",
+                                    "reason": f"{type(active_exc).__name__}: {active_exc}",
+                                }
+                                logger.warning(
+                                    "Automatic rollback succeeded: restored previous Champion %s@%s",
+                                    prev_entry.get("package_id"),
+                                    prev_entry.get("package_version"),
+                                )
+                                return True
+                            except (
+                                ArtifactStoreError,
+                                ArtifactChecksumError,
+                                ArtifactVersionMismatchError,
+                                OSError,
+                                ValueError,
+                                RuntimeError,
+                                json.JSONDecodeError,
+                            ) as prev_exc:
+                                logger.error(
+                                    "Previous Champion from persistent registry also failed: %s",
+                                    prev_exc,
+                                )
+
+                    # Rollback Step 2: Local verified Champion fallback (only if distinct from failed path)
+                    local_entry = self.registry.get_active()
+                    fallback_dir = (
+                        self._resolve(local_entry["package_dir"])
+                        if local_entry is not None
+                        else self._resolve(self.cfg["package"]["default_package_dir"])
+                    )
+                    failed_local_dir = (
+                        self._resolve(db_active["package_dir"])
+                        if not db_active.get("artifact_uri") and db_active.get("package_dir")
+                        else None
+                    )
+                    if (
+                        (fallback_dir / "manifest.json").is_file()
+                        and fallback_dir != failed_local_dir
+                    ):
+                        self._activate_loaded_package(fallback_dir, artifact_uri=None)
+                        self._rollback_info = {
+                            "rolled_back_from_package_id": db_active.get("package_id"),
+                            "rolled_back_from_version": db_active.get("package_version"),
+                            "restored_package_id": self.package.package_id if self.package else None,
+                            "restored_package_version": (
+                                self.package.package_version if self.package else None
+                            ),
+                            "source": "local_verified_champion",
+                            "reason": f"{type(active_exc).__name__}: {active_exc}",
+                        }
+                        logger.warning(
+                            "Automatic rollback succeeded via local verified Champion at %s",
+                            fallback_dir,
+                        )
+                        return True
+
+                    self.package = None
+                    self.inference = None
+                    self._load_error = f"{type(active_exc).__name__}: {active_exc}"
+                    return False
+
+            # Local-only mode (SQLite dev or fresh DB without persistent model_registry rows)
+            local_active = self.registry.get_active()
+            if local_active is not None:
+                pkg_dir = self._resolve(local_active["package_dir"])
             else:
                 pkg_dir = self._resolve(self.cfg["package"]["default_package_dir"])
 
@@ -248,20 +524,16 @@ class PetroTwinForecastService:
                 logger.warning(self._load_error)
                 return False
 
-            self.package = load_model_package(pkg_dir, trusted=True)
-            self.inference = PackageInference(self.package)
-            if active is None:
-                self.registry.register_and_promote(
-                    pkg_dir, notes="Auto-registered default verified T35 package."
-                )
-
-            stab_path = self._resolve("reports/t33/fold_rank_stability.json")
-            if stab_path.exists():
-                self._stability_summary = json.loads(stab_path.read_text(encoding="utf-8"))
-
-            self._load_error = None
+            self._activate_loaded_package(
+                pkg_dir,
+                artifact_uri=None,
+                auto_register_local=(local_active is None),
+            )
+            self._rollback_info = None
             return True
         except Exception as exc:
+            self.package = None
+            self.inference = None
             self._load_error = str(exc)
             logger.exception("Failed to load active model package")
             return False
@@ -281,14 +553,65 @@ class PetroTwinForecastService:
         )
         return str(run_id) if run_id else None
 
+    def _detect_registry_drift(self) -> dict[str, Any]:
+        """Detect mismatch between persistent DB active model_registry entry and loaded runtime model."""
+        db_active: dict[str, Any] | None = None
+        if hasattr(self.store, "get_active_model_registry_entry"):
+            try:
+                db_active = self.store.get_active_model_registry_entry()
+            except (SQLAlchemyError, sqlite3.Error, OSError, ValueError):
+                db_active = None
+
+        reg_id = str(db_active["package_id"]) if db_active and db_active.get("package_id") else None
+        reg_ver = (
+            str(db_active["package_version"])
+            if db_active and db_active.get("package_version")
+            else None
+        )
+        rollback_active = self._rollback_info is not None
+        drift_detected = rollback_active
+        warning: str | None = None
+
+        if (
+            self.package is not None
+            and db_active is not None
+            and (reg_id != self.package.package_id or reg_ver != self.package.package_version)
+        ):
+                drift_detected = True
+                warning = (
+                    f"Registry/runtime version drift: model_registry active is "
+                    f"{reg_id}@{reg_ver} while runtime is serving "
+                    f"{self.package.package_id}@{self.package.package_version}."
+                )
+        if rollback_active and self._rollback_info is not None:
+            rb_msg = (
+                f"Automatic rollback active (restored {self._rollback_info.get('restored_package_id')}"
+                f"@{self._rollback_info.get('restored_package_version')} from "
+                f"{self._rollback_info.get('source')}; reason={self._rollback_info.get('reason')})."
+            )
+            warning = f"{warning} {rb_msg}".strip() if warning else rb_msg
+
+        if drift_detected and warning:
+            logger.warning(warning)
+
+        return {
+            "rollback_active": rollback_active,
+            "registry_drift_detected": drift_detected,
+            "registry_active_package_id": reg_id,
+            "registry_active_package_version": reg_ver,
+            "registry_drift_warning": warning,
+        }
+
     def get_health(self) -> dict[str, Any]:
         freshness = self.get_freshness()
         loaded = self.package is not None and self.inference is not None
         manifest = self.package.manifest if self.package else {}
         models_meta = manifest.get("models", {})
         dataset_run_id = self._resolve_dataset_run_id()
+        drift = self._detect_registry_drift()
+        status = "ok" if (loaded and not drift["registry_drift_detected"]) else "degraded"
         return {
-            "status": "ok" if loaded else "degraded",
+            "status": status,
             "service": "petrotwin-api",
             "checked_at_utc": datetime.now(UTC).isoformat(),
             "package_loaded": loaded,
@@ -298,6 +621,11 @@ class PetroTwinForecastService:
             "backup_model_version": models_meta.get("backup", {}).get("model_version"),
             "dataset_run_id": dataset_run_id,
             "any_data_stale": bool(freshness["any_stale"]),
+            "rollback_active": drift["rollback_active"],
+            "registry_drift_detected": drift["registry_drift_detected"],
+            "registry_active_package_id": drift["registry_active_package_id"],
+            "registry_active_package_version": drift["registry_active_package_version"],
+            "registry_drift_warning": drift["registry_drift_warning"],
         }
 
     def get_readiness(self) -> dict[str, Any]:
@@ -311,12 +639,20 @@ class PetroTwinForecastService:
                 db_ok = False
                 db_error = f"Forecast log database unavailable: {exc}"
 
+        drift = self._detect_registry_drift() if (loaded and db_ok) else {
+            "rollback_active": self._rollback_info is not None,
+            "registry_drift_detected": self._rollback_info is not None,
+            "registry_drift_warning": None,
+        }
+
         ready = loaded and db_ok
         reason: str | None = None
         if not loaded:
             reason = self._load_error or "Model package not loaded."
         elif not db_ok:
             reason = db_error
+        elif drift["registry_drift_detected"]:
+            reason = drift["registry_drift_warning"]
 
         return {
             "ready": ready,
@@ -327,13 +663,18 @@ class PetroTwinForecastService:
             "package_id": self.package.package_id if self.package else None,
             "package_version": self.package.package_version if self.package else None,
             "reason": reason,
+            "rollback_active": drift["rollback_active"],
+            "registry_drift_detected": drift["registry_drift_detected"],
         }
 
     def get_freshness(self) -> dict[str, Any]:
         mon = self.cfg["monitoring"]
         if self._using_tidb():
             latest_domestic_dt = self._fetch_tidb_latest_domestic_effective_at()
-            return compute_data_freshness(
+            market_obs = self._fetch_tidb_latest_market_observations()
+            brent = market_obs.get("brent_dated_usd_bbl")
+            fx = market_obs.get("usd_vnd_sbv_reference")
+            report = compute_data_freshness(
                 brent_csv=self._resolve(self.cfg["data"]["raw_brent_path"]),
                 fx_csv=self._resolve(self.cfg["data"]["raw_fx_path"]),
                 domestic_csv=self._resolve(self.cfg["data"]["raw_domestic_path"]),
@@ -342,15 +683,36 @@ class PetroTwinForecastService:
                 domestic_max_age_days=int(mon.get("domestic_max_age_days", 14)),
                 domestic_latest_override=latest_domestic_dt,
                 use_domestic_override=True,
+                domestic_source_origin="tidb:v_current_fuel_price_observation",
+                brent_latest_override=brent["observation_date"] if brent else None,
+                use_brent_override=True,
+                brent_ingested_at_utc=brent.get("retrieved_at_utc") if brent else None,
+                brent_source_origin="tidb:v_current_market_observation",
+                fx_latest_override=fx["observation_date"] if fx else None,
+                use_fx_override=True,
+                fx_ingested_at_utc=fx.get("retrieved_at_utc") if fx else None,
+                fx_source_origin="tidb:v_current_market_observation",
             )
-        return compute_data_freshness(
-            brent_csv=self._resolve(self.cfg["data"]["raw_brent_path"]),
-            fx_csv=self._resolve(self.cfg["data"]["raw_fx_path"]),
-            domestic_csv=self._resolve(self.cfg["data"]["raw_domestic_path"]),
-            brent_max_age_days=int(mon.get("brent_max_age_days", 5)),
-            fx_max_age_days=int(mon.get("fx_max_age_days", 5)),
-            domestic_max_age_days=int(mon.get("domestic_max_age_days", 14)),
-        )
+        else:
+            report = compute_data_freshness(
+                brent_csv=self._resolve(self.cfg["data"]["raw_brent_path"]),
+                fx_csv=self._resolve(self.cfg["data"]["raw_fx_path"]),
+                domestic_csv=self._resolve(self.cfg["data"]["raw_domestic_path"]),
+                brent_max_age_days=int(mon.get("brent_max_age_days", 5)),
+                fx_max_age_days=int(mon.get("fx_max_age_days", 5)),
+                domestic_max_age_days=int(mon.get("domestic_max_age_days", 14)),
+            )
+
+        summary_parts = []
+        for src_name, meta in report.get("sources", {}).items():
+            summary_parts.append(
+                f"{src_name}[status={meta.get('status')}, latest={meta.get('latest_date')}, "
+                f"ingested={meta.get('ingested_at_utc')}, trading_days={meta.get('trading_days_age')}, "
+                f"age_days={meta.get('age_days')}, origin={meta.get('source_origin')}]"
+            )
+        log_fn = logger.warning if report.get("any_stale") else logger.info
+        log_fn("Data freshness check: %s", " | ".join(summary_parts))
+        return report
 
     def get_status(self) -> dict[str, Any]:
         freshness = self.get_freshness()
@@ -383,7 +745,7 @@ class PetroTwinForecastService:
         return latest
 
     def get_products_overview(self) -> dict[str, Any]:
-        snapshot = self.trigger.read_current_snapshot()
+        snapshot = self._read_current_market_snapshot()
         latest_prices = self._latest_domestic_prices()
         return {
             "products": sorted(latest_prices.values(), key=lambda x: x["product_id"]),
@@ -422,7 +784,7 @@ class PetroTwinForecastService:
         trigger_source: str = "api_on_demand",
         trigger_fingerprint: str | None = None,
     ) -> dict[str, Any]:
-        """Run unified price + BOG probability + BOG scenario + TreeSHAP/XAI inference."""
+        """Run unified price + BOG probability + BOG scenario inference."""
         t0 = time.perf_counter()
         self.ensure_ready()
         assert self.package is not None and self.inference is not None
@@ -430,7 +792,7 @@ class PetroTwinForecastService:
         if model_role not in {"primary", "backup"}:
             raise ValueError(f"Unsupported model_role: {model_role}")
 
-        snapshot = self.trigger.read_current_snapshot()
+        snapshot = self._read_current_market_snapshot()
         brent_val = brent_usd_per_barrel if brent_usd_per_barrel is not None else snapshot.brent_value
         brent_date = (brent_observation_date or snapshot.brent_date or "").strip()
         fx_val = usd_vnd_rate if usd_vnd_rate is not None else snapshot.fx_value
@@ -461,7 +823,6 @@ class PetroTwinForecastService:
             raise ValueError(f"Unknown or unsupported product_ids: {unknown}")
 
         target_ts = target_effective_at_local or self._default_target_timestamp()
-        freshness = self.get_freshness()
 
         rows = []
         for pid in selected_products:
@@ -517,32 +878,10 @@ class PetroTwinForecastService:
             bog_scen_error = str(exc)
             logger.warning("BOG scenario component unavailable: %s", bog_scen_error)
 
-        # 4. TreeSHAP explanation (NEVER rewrite 2026 timestamps; report explicit unavailable)
-        local_expl: pd.DataFrame | None = None
-        feat_expl: pd.DataFrame | None = None
-        shap_available = False
-        shap_unavailable_reason: str | None = None
-        try:
-            local_expl, feat_expl = self.inference.explain_price(prepared_event)
-            shap_available = True
-        except (RuntimeError, ValueError, KeyError, TypeError, LookupError, ArithmeticError, OSError) as exc:
-            if "Final test is locked" in str(exc):
-                shap_unavailable_reason = (
-                    "TreeSHAP explanation is unavailable for >=2026 events while "
-                    "T33/T35 development lock ('Final test is locked.') is active."
-                )
-            else:
-                shap_unavailable_reason = f"TreeSHAP explanation unavailable: {exc}"
-            logger.warning("TreeSHAP component unavailable: %s", shap_unavailable_reason)
-
         batch_id = f"batch-{uuid.uuid4().hex[:12]}"
         forecasted_at_utc = datetime.now(UTC).isoformat()
         dataset_run_id = self._resolve_dataset_run_id() or "unknown"
         model_version = str(self.package.manifest["models"][model_role]["model_version"])
-        xgb_version = "xgboost-t31-tuned-v1"
-        for rname in ("primary", "backup"):
-            if self.package.manifest["models"][rname].get("model_family") == "xgboost":
-                xgb_version = str(self.package.manifest["models"][rname]["model_version"])
 
         inputs_used = {
             "target_effective_at_local": target_ts,
@@ -554,6 +893,23 @@ class PetroTwinForecastService:
 
         execution_duration_ms = max(0, round((time.perf_counter() - t0) * 1000))
         record_create_params = set(inspect.signature(ForecastLogRecord.create).parameters)
+
+        # Central gasoline ordering invariant (E5 RON 92 < E10 RON 95) applied once
+        # BEFORE both API response serialization and forecast_log persistence.
+        raw_no_bog_prices = {
+            pid: round(float(price_preds[price_preds["product_id"] == pid].iloc[0]["y_pred"]), 2)
+            for pid in selected_products
+        }
+        enforced_no_bog_prices, no_bog_adjusted = enforce_gasoline_e5_below_e10(raw_no_bog_prices)
+        if no_bog_adjusted:
+            logger.info(
+                "Enforced gasoline E5 < E10 forecast constraint: "
+                "E5 %.2f -> %.2f, E10 %.2f -> %.2f",
+                raw_no_bog_prices[GASOLINE_E5_PRODUCT_ID],
+                enforced_no_bog_prices[GASOLINE_E5_PRODUCT_ID],
+                raw_no_bog_prices[GASOLINE_E10_PRODUCT_ID],
+                enforced_no_bog_prices[GASOLINE_E10_PRODUCT_ID],
+            )
 
         items: list[dict[str, Any]] = []
         log_records: list[ForecastLogRecord] = []
@@ -574,7 +930,7 @@ class PetroTwinForecastService:
 
             unit_code = str(p_row.get("unit_code", PRODUCT_UNITS.get(pid, "VND/liter")))
             horizon = int(p_row.get("horizon", 1)) if pd.notna(p_row.get("horizon")) else 1
-            no_bog_price = round(float(p_row["y_pred"]), 2)
+            no_bog_price = enforced_no_bog_prices[pid]
             used_fallback = (
                 bool(p_row["used_fallback"])
                 if "used_fallback" in p_row and pd.notna(p_row.get("used_fallback"))
@@ -626,140 +982,10 @@ class PetroTwinForecastService:
                 else None
             )
 
-            # Build per-product TreeSHAP / XAI explanation without ever fabricating SHAP values
-            l_row_shap = (
-                local_expl[local_expl["product_id"] == pid].iloc[0]
-                if shap_available
-                and local_expl is not None
-                and not local_expl[local_expl["product_id"] == pid].empty
-                else None
-            )
-            f_rows = (
-                feat_expl[feat_expl["product_id"] == pid].copy()
-                if shap_available and feat_expl is not None
-                else pd.DataFrame()
-            )
-            row_shap_available = (
-                l_row_shap is not None
-                and not f_rows.empty
-                and str(l_row_shap.get("explanation_status", "explained")) == "explained"
-            )
-            row_shap_reason = shap_unavailable_reason
-            if not row_shap_available and row_shap_reason is None:
-                row_shap_reason = (
-                    "TreeSHAP unavailable for this product (model used fallback or no feature attributions)."
-                )
-
-            local_row_for_expl = (
-                l_row_shap
-                if row_shap_available and l_row_shap is not None
-                else pd.Series(
-                    {
-                        "product_id": pid,
-                        "effective_at_local": str(p_row["effective_at_local"]),
-                        "unit_code": unit_code,
-                        "y_pred": no_bog_price,
-                        "base_value": np.nan,
-                    }
-                )
-            )
-            reliability_ctx = {
-                "used_fallback": used_fallback,
-                "fallback_reason": fallback_reason,
-                "data_freshness": freshness,
-                "shap_available": row_shap_available,
-                "shap_unavailable_reason": row_shap_reason,
-                "scenario_with_bog_available": with_bog_available,
-                "calibration_verified": False,
-            }
-
-            auto_expl = build_automated_explanation(
-                local_row=local_row_for_expl,
-                feature_rows=f_rows if row_shap_available else None,
-                bog_row=b_row,
-                scenario_row=s_row if with_bog_available else None,
-                stability=self._stability_summary,
-                reliability_context=reliability_ctx,
-            )
-
-            contribs = auto_expl["contributions_vnd"]
-            if row_shap_available and contribs:
-                top_group = max(contribs.items(), key=lambda kv: abs(kv[1]))
-                top_driver = {
-                    "group": top_group[0],
-                    "contribution_vnd": round(float(top_group[1]), 2),
-                }
-                top_feats_df = (
-                    f_rows.assign(_abs=f_rows["shap_value"].abs())
-                    .sort_values("_abs", ascending=False)
-                    .head(6)
-                )
-                top_features = [
-                    {
-                        "feature_name": str(r.feature_name),
-                        "feature_group": str(r.feature_group),
-                        "shap_value": round(float(r.shap_value), 2),
-                    }
-                    for r in top_feats_df.itertuples(index=False)
-                ]
-                base_value_out = (
-                    round(float(l_row_shap["base_value"]), 2)
-                    if l_row_shap is not None and pd.notna(l_row_shap.get("base_value"))
-                    else None
-                )
-                y_pred_expl_out = (
-                    round(float(l_row_shap["y_pred"]), 2)
-                    if l_row_shap is not None and pd.notna(l_row_shap.get("y_pred"))
-                    else None
-                )
-            else:
-                top_driver = None
-                top_features = []
-                base_value_out = None
-                y_pred_expl_out = None
-
-            unified_answers = dict(auto_expl["answers"])
-            if bog_features is not None and not bog_features[bog_features["product_id"] == pid].empty:
-                bog_feat_row = bog_features[bog_features["product_id"] == pid].iloc[0]
-                brent_pct = bog_feat_row.get("brent_pct_change_since_previous_event")
-                fx_pct = bog_feat_row.get("fx_pct_change_since_previous_event")
-                bog_spend_cnt = bog_feat_row.get("bog_spend_count_3")
-                signal_parts: list[str] = []
-                if pd.notna(brent_pct):
-                    signal_parts.append(
-                        f"biến động Brent so với kỳ trước = {float(brent_pct) * 100:+.2f}%"
-                    )
-                if pd.notna(fx_pct):
-                    signal_parts.append(f"biến động USD/VND = {float(fx_pct) * 100:+.2f}%")
-                if pd.notna(bog_spend_cnt):
-                    signal_parts.append(f"số lần chi BOG trong 3 kỳ gần nhất = {int(bog_spend_cnt)}")
-                if signal_parts:
-                    unified_answers["q4_bog_usage_reason"] = (
-                        unified_answers["q4_bog_usage_reason"]
-                        + " Các tín hiệu đầu vào ghi nhận: "
-                        + "; ".join(signal_parts)
-                        + "."
-                    )
-
-            explanation_payload = {
-                "status": "available" if row_shap_available else "unavailable",
-                "unavailable_reason": None if row_shap_available else row_shap_reason,
-                "causal_interpretation": False,
-                "explainer_model": xgb_version,
-                "base_value": base_value_out,
-                "y_pred_explained": y_pred_expl_out,
-                "top_driver": top_driver,
-                "contributions_vnd": contribs,
-                "top_features": top_features,
-                "specification_status": auto_expl["specification_status"],
-                "answers": unified_answers,
-            }
-
             component_status = {
                 "price": "available",
                 "bog_probability": "available" if p_spend is not None else "unavailable",
                 "bog_scenario": "available" if with_bog_available else "unavailable",
-                "explanation": "available" if row_shap_available else "unavailable",
             }
 
             latest_dom_meta = latest_prices.get(pid, {})
@@ -790,7 +1016,7 @@ class PetroTwinForecastService:
                 "scenario_delta": scen_delta,
                 "bog_probability": p_spend,
                 "bog_predicted_label": pred_label,
-                "explanation": explanation_payload,
+                "explanation": None,
             }
             if "execution_duration_ms" in record_create_params:
                 create_kwargs["execution_duration_ms"] = execution_duration_ms
@@ -872,7 +1098,6 @@ class PetroTwinForecastService:
                         "calibration_verified": False,
                         "provisional_note": bog_note,
                     },
-                    "explanation": explanation_payload,
                 }
             )
 
@@ -921,11 +1146,17 @@ class PetroTwinForecastService:
         self,
         *,
         product_id: str | None = None,
-        limit: int = 100,
-        official_tail: int = 40,
+        limit: int = 500,
+        official_tail: int = 500,
     ) -> dict[str, Any]:
-        """Return continuous intra-period forecasts + official historical series for Dashboard charts."""
+        """Return full persisted forecast history + official historical series for Dashboard charts."""
         logged = self.store.list_forecasts(product_id=product_id, limit=limit)
+        logged.sort(
+            key=lambda r: (
+                str(r.get("target_effective_at_local") or r.get("forecasted_at_utc") or ""),
+                str(r.get("forecasted_at_utc") or ""),
+            )
+        )
         if self._using_tidb():
             tidb_rows = self._fetch_tidb_current_domestic_observations(
                 product_id=product_id,
@@ -970,6 +1201,144 @@ class PetroTwinForecastService:
             "product_id": product_id,
             "continuous_forecasts": logged,
             "official_actuals": official_series,
+        }
+
+    def get_latest_forecasts(
+        self,
+        *,
+        model_role: str | None = None,
+    ) -> dict[str, Any]:
+        """Return the latest persisted forecast per product without running new inference."""
+        if model_role is not None and model_role not in {"primary", "backup"}:
+            raise ValueError(f"Unsupported model_role: {model_role}")
+
+        try:
+            rows = self.store.list_latest_forecasts_per_product(model_role=model_role)
+        except (SQLAlchemyError, sqlite3.Error, OSError) as exc:
+            logger.error("Failed to read latest persisted forecasts (%s)", type(exc).__name__)
+            raise RuntimeError(
+                f"Failed to read latest persisted forecasts ({type(exc).__name__})."
+            ) from exc
+
+        if not rows:
+            return {
+                "available": False,
+                "source": "persisted_log",
+                "latest_forecasted_at_utc": None,
+                "age_hours": None,
+                "model_role": model_role,
+                "forecasts": [],
+                "disclaimer": DISCLAIMER_TEXT,
+            }
+
+        latest_ts_list: list[datetime] = []
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            raw_ts = str(row.get("forecasted_at_utc") or "").strip()
+            if raw_ts:
+                try:
+                    dt = datetime.fromisoformat(raw_ts)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=UTC)
+                    latest_ts_list.append(dt.astimezone(UTC))
+                except ValueError:
+                    pass
+
+            with_bog_raw = row.get("scenario_with_bog")
+            with_bog_available = with_bog_raw is not None and pd.notna(with_bog_raw)
+            p_spend = row.get("bog_probability")
+            p_no_spend = round(1.0 - float(p_spend), 6) if p_spend is not None else None
+            unit_code = str(row.get("unit_code") or PRODUCT_UNITS.get(str(row["product_id"]), "VND/liter"))
+
+            items.append(
+                {
+                    "forecast_id": str(row["forecast_id"]),
+                    "batch_id": str(row.get("batch_id") or ""),
+                    "forecasted_at_utc": raw_ts,
+                    "product_id": str(row["product_id"]),
+                    "horizon": int(row.get("horizon") or 1),
+                    "unit_code": unit_code,
+                    "target_effective_at_local": str(row.get("target_effective_at_local") or ""),
+                    "latest_domestic_price": (
+                        float(row["latest_domestic_price"])
+                        if row.get("latest_domestic_price") is not None
+                        else None
+                    ),
+                    "used_fallback": False,
+                    "fallback_reason": None,
+                    "package_id": row.get("package_id"),
+                    "package_version": row.get("package_version"),
+                    "dataset_run_id": row.get("dataset_run_id"),
+                    "trigger_source": row.get("trigger_source"),
+                    "component_status": {
+                        "price": "available",
+                        "bog_probability": "available" if p_spend is not None else "unavailable",
+                        "bog_scenario": "available" if with_bog_available else "unavailable",
+                    },
+                    "scenario_no_bog": {
+                        "predicted_price": float(row["scenario_no_bog"]),
+                        "unit_code": unit_code,
+                        "model_version": str(row.get("model_version") or "unknown"),
+                        "model_role": str(row.get("model_role") or "primary"),
+                    },
+                    "scenario_with_bog": {
+                        "available": bool(with_bog_available),
+                        "predicted_price": float(with_bog_raw) if with_bog_available else None,
+                        "assumed_bog_amount": (
+                            float(row["assumed_bog_amount"])
+                            if with_bog_available and row.get("assumed_bog_amount") is not None
+                            else None
+                        ),
+                        "scenario_delta": (
+                            float(row["scenario_delta"])
+                            if with_bog_available and row.get("scenario_delta") is not None
+                            else None
+                        ),
+                        "unit_code": unit_code,
+                        "assumption_note": (
+                            "Persisted illustrative conditional BOG scenario (non-causal, not officially verified)."
+                            if with_bog_available
+                            else "With-BOG scenario was not activated or unavailable for this persisted forecast."
+                        ),
+                    },
+                    "bog_probability": {
+                        "p_spend": float(p_spend) if p_spend is not None else None,
+                        "p_no_spend": p_no_spend,
+                        "threshold": 0.5,
+                        "predicted_label": row.get("bog_predicted_label"),
+                        "confidence_band": _confidence_band(float(p_spend) if p_spend is not None else None),
+                        "calibration_verified": False,
+                        "provisional_note": (
+                            "Provisional binary P(SPEND) model; 2024-2025 validation contained 0 SPEND labels "
+                            "and probability calibration is not independently verified."
+                        ),
+                    },
+                }
+            )
+
+        newest_dt = max(latest_ts_list) if latest_ts_list else None
+        age_hours = (
+            round((datetime.now(UTC) - newest_dt).total_seconds() / 3600.0, 2)
+            if newest_dt is not None
+            else None
+        )
+        first = rows[0]
+        return {
+            "available": True,
+            "source": "persisted_log",
+            "batch_id": str(first.get("batch_id") or ""),
+            "latest_forecasted_at_utc": newest_dt.isoformat() if newest_dt is not None else None,
+            "forecasted_at_utc": newest_dt.isoformat() if newest_dt is not None else "",
+            "age_hours": age_hours,
+            "timezone": str(self.cfg.get("monitoring", {}).get("timezone", "Asia/Ho_Chi_Minh")),
+            "currency": "VND",
+            "package_id": first.get("package_id"),
+            "package_version": first.get("package_version"),
+            "model_role": model_role or str(first.get("model_role") or "primary"),
+            "model_version": str(first.get("model_version") or "unknown"),
+            "dataset_run_id": first.get("dataset_run_id"),
+            "disclaimer": DISCLAIMER_TEXT,
+            "forecasts": items,
         }
 
     def get_monitoring_metrics(self, *, product_id: str | None = None) -> dict[str, Any]:

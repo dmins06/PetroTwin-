@@ -418,6 +418,61 @@ def _reconcile_cross_source_fuel(
     return canonical_output, quarantine_output, cross_source_duplicates, cross_source_conflicts
 
 
+def _validate_cross_product_e5_e10(
+    rows: list[dict[str, Any]],
+    default_source_file: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Validate that E5 RON92-II is never priced higher than E10 RON95-III on comparable periods.
+
+    Applies strictly to rows sharing the exact same (effective_at_local, unit_code).
+    Violating E5/E10 rows are quarantined with an explicit reason_code and never silently altered.
+    """
+    period_groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in rows:
+        period_key = (row["effective_at_local"], row["unit_code"])
+        period_groups.setdefault(period_key, []).append(row)
+
+    canonical_output: list[dict[str, Any]] = []
+    quarantine_output: list[dict[str, Any]] = []
+    violation_periods = 0
+
+    for (eff_at, unit_code), group in period_groups.items():
+        e5_rows = [r for r in group if r["product_id"] == "gasoline_e5_ron92_ii"]
+        e10_rows = [r for r in group if r["product_id"] == "gasoline_e10_ron95_iii"]
+        if not e5_rows or not e10_rows:
+            canonical_output.extend(group)
+            continue
+
+        e5_max = max(Decimal(str(r["price_value"])) for r in e5_rows)
+        e10_min = min(Decimal(str(r["price_value"])) for r in e10_rows)
+        if e5_max <= e10_min:
+            canonical_output.extend(group)
+            continue
+
+        violation_periods += 1
+        violation_ctx = {
+            "rule": "gasoline_e5_ron92_ii <= gasoline_e10_ron95_iii",
+            "effective_at_local": eff_at,
+            "unit_code": unit_code,
+            "e5_price_value": str(e5_max),
+            "e10_price_value": str(e10_min),
+        }
+        for r in group:
+            if r["product_id"] in {"gasoline_e5_ron92_ii", "gasoline_e10_ron95_iii"}:
+                raw_payload = {k: v for k, v in r.items() if not k.startswith("_")}
+                raw_payload["violation_context"] = violation_ctx
+                quarantine_output.append({
+                    "source_file": r.get("_source_file", default_source_file),
+                    "source_row_number": r.get("_source_row_number", 0),
+                    "reason_code": "cross_product_price_inversion_e5_gt_e10",
+                    "raw_row_json": json.dumps(raw_payload, ensure_ascii=False, sort_keys=True),
+                })
+            else:
+                canonical_output.append(r)
+
+    return canonical_output, quarantine_output, violation_periods
+
+
 def _parse_fuel(
     path: Path, snapshot_id: str, headers: list[str]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
@@ -560,6 +615,15 @@ def _parse_fuel(
         if "product_id" in q_raw:
             product_quarantine_counts[q_raw["product_id"]] += 1
 
+    output, e5_e10_quarantine, e5_e10_violations = _validate_cross_product_e5_e10(
+        output, path.name
+    )
+    quarantine.extend(e5_e10_quarantine)
+    for q_row in e5_e10_quarantine:
+        q_raw = json.loads(q_row["raw_row_json"])
+        if "product_id" in q_raw:
+            product_quarantine_counts[q_raw["product_id"]] += 1
+
     per_product: dict[str, dict[str, Any]] = {}
     for product_id in sorted(product_input_counts):
         product_dates = sorted(product_effective_dates[product_id])
@@ -588,6 +652,7 @@ def _parse_fuel(
         "exact_duplicates_collapsed": exact_duplicates,
         "cross_source_duplicates_collapsed": cross_source_duplicates,
         "cross_source_price_conflicts": cross_source_conflicts,
+        "cross_product_e5_e10_violations": e5_e10_violations,
         "missing_values": missing_values,
         "quarantined_rows": len(quarantine),
         "zero_prices_quarantined": zero_prices,
@@ -600,7 +665,12 @@ def _parse_fuel(
     return output, quarantine, quality
 
 
-def _apply_fund_annotations(fuel_rows: list[dict[str, Any]], annotation_path: Path) -> int:
+def _apply_fund_annotations(
+    fuel_rows: list[dict[str, Any]],
+    annotation_path: Path,
+    *,
+    quarantined_keys: set[tuple[str, str]] | None = None,
+) -> int:
     """Apply reviewed, date-and-product keyed MOIT fund-use annotations."""
     if not annotation_path.is_file():
         return 0
@@ -643,6 +713,8 @@ def _apply_fund_annotations(fuel_rows: list[dict[str, Any]], annotation_path: Pa
     for key in annotations:
         events = distinct_events_by_key.get(key, set())
         if len(events) == 0:
+            if quarantined_keys and key in quarantined_keys:
+                continue
             raise PipelineError(f"orphan fund annotation has no valid fuel event: {key}")
         if len(events) > 1:
             raise PipelineError(f"fund annotation matches multiple fuel events: {key}")
@@ -1205,7 +1277,19 @@ def run_pipeline(
                 "schema_fingerprint_sha256": fuel_qualities[0]["schema_fingerprint_sha256"],
             }
 
-        fund_annotations_applied = _apply_fund_annotations(fuel, annotation_path)
+        quarantined_fuel_keys: set[tuple[str, str]] = set()
+        for q_row in fuel_q:
+            try:
+                q_raw = json.loads(q_row["raw_row_json"])
+            except (KeyError, TypeError, json.JSONDecodeError):
+                continue
+            if q_raw.get("product_id") and q_raw.get("source_record_date"):
+                quarantined_fuel_keys.add(
+                    (str(q_raw["product_id"]), str(q_raw["source_record_date"]))
+                )
+        fund_annotations_applied = _apply_fund_annotations(
+            fuel, annotation_path, quarantined_keys=quarantined_fuel_keys
+        )
 
         market_input = brent + ([] if fx_is_stale else fx)
         market_rows, market_duplicates = _dedupe_or_fail(

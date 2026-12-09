@@ -15,13 +15,13 @@
   }
 
   html.dark {
-    --bg-app: #07080a;
-    --bg-surface: #0e1014;
-    --bg-elevated: #151820;
-    --border-subtle: rgba(255, 255, 255, 0.08);
-    --text-primary: #f4f4f5;
-    --text-secondary: #a1a1aa;
-    --text-muted: #71717a;
+    --bg-app: #0b0d10;
+    --bg-surface: #101319;
+    --bg-elevated: #161a22;
+    --border-subtle: #1e232d;
+    --text-primary: #eaecef;
+    --text-secondary: #848e9c;
+    --text-muted: #5e6673;
     color-scheme: dark;
   }
 

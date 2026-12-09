@@ -36,7 +36,6 @@ export const UI_TEXT = {
     nav: {
       overview: "Tổng quan",
       forecast: "Dự báo & Kịch bản",
-      xai: "Giải thích XAI",
       market: "Thị trường",
       history: "Lịch sử & Đối soát",
       monitoring: "Giám sát hệ thống",
@@ -75,7 +74,7 @@ export const UI_TEXT = {
     bogNotActivated: "Quỹ BOG chưa kích hoạt cho kỳ này",
     decisionThreshold: "Ngưỡng quyết định",
     runPromptPrefix: "Nhấn",
-    runPromptSuffix: "ở thanh trên để chạy dự báo giá, kịch bản BOG và giải thích XAI.",
+    runPromptSuffix: "ở thanh trên để chạy dự báo giá và kịch bản BOG.",
     whatIfSummary: "Giả lập đầu vào What-If (tùy chỉnh giá Brent, USD/VND & lưu nhật ký)",
     customBrent: "Brent tùy chỉnh (USD/bbl)",
     customFx: "USD/VND tùy chỉnh",
@@ -105,7 +104,6 @@ export const UI_TEXT = {
       comparisonBadge: "So với kỳ thực tế gần nhất",
     },
     quickTabs: {
-      viewXai: "Xem giải thích XAI (6 câu hỏi) →",
       viewHistory: "Xem lịch sử & đối soát sai số →",
       reconcileNow: "Đối soát với giá thực tế",
       reconciling: "Đang đối soát...",
@@ -119,7 +117,6 @@ export const UI_TEXT = {
     nav: {
       overview: "Overview",
       forecast: "Forecast & Scenarios",
-      xai: "XAI Explainability",
       market: "Market",
       history: "History & Audit",
       monitoring: "System Monitoring",
@@ -158,7 +155,7 @@ export const UI_TEXT = {
     bogNotActivated: "BOG fund not activated for this period",
     decisionThreshold: "Decision threshold",
     runPromptPrefix: "Click",
-    runPromptSuffix: "above to generate price forecasts, BOG scenarios, and XAI explanations.",
+    runPromptSuffix: "above to generate price forecasts and BOG scenarios.",
     whatIfSummary: "What-If Simulator (custom Brent, USD/VND inputs & log persistence)",
     customBrent: "Custom Brent (USD/bbl)",
     customFx: "Custom USD/VND",
@@ -188,7 +185,6 @@ export const UI_TEXT = {
       comparisonBadge: "vs latest official price",
     },
     quickTabs: {
-      viewXai: "Inspect XAI Explanation (Q1–Q6) →",
       viewHistory: "View Forecast History & Error Audit →",
       reconcileNow: "Reconcile with Actuals",
       reconciling: "Reconciling...",

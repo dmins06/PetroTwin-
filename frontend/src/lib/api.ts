@@ -3,6 +3,7 @@ import type {
   ForecastRequest,
   ForecastResponse,
   HealthResponse,
+  LatestForecastsResponse,
   MonitoringMetricsResponse,
   ProductsOverviewResponse,
   ReadyResponse,
@@ -101,7 +102,11 @@ export const petroTwinApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  getForecastHistory: (productId?: string, limit = 100, officialTail = 40) => {
+  getLatestForecasts: (modelRole?: "primary" | "backup") => {
+    const query = modelRole ? `?model_role=${encodeURIComponent(modelRole)}` : "";
+    return requestJson<LatestForecastsResponse>(`/api/v1/forecasts/latest${query}`);
+  },
+  getForecastHistory: (productId?: string, limit = 500, officialTail = 500) => {
     const params = new URLSearchParams({
       limit: String(limit),
       official_tail: String(officialTail),
