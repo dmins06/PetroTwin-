@@ -27,8 +27,8 @@ function SimpleMarketLineChart({
 
   if (points.length === 0) {
     return (
-      <div className="border border-[#262626] bg-[#101010] p-4">
-        <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-white">
+      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
+        <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-900 dark:text-white">
           {title}
         </div>
         <EmptyPanel message={`No historical ${title} observations exposed for the selected series.`} />
@@ -65,13 +65,13 @@ function SimpleMarketLineChart({
   const latest = points[points.length - 1];
 
   return (
-    <div className="border border-[#262626] bg-[#101010] p-4">
-      <div className="flex items-baseline justify-between gap-2 border-b border-[#262626] pb-2">
+    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
+      <div className="flex items-baseline justify-between gap-2 border-b border-slate-200/80 pb-2 dark:border-[#1E232D]">
         <div>
-          <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">{unit}</div>
-          <h4 className="text-xs font-semibold text-white">{title}</h4>
+          <div className="font-mono text-[10px] uppercase tracking-widest text-slate-500 dark:text-[#848E9C]">{unit}</div>
+          <h4 className="text-xs font-semibold text-slate-900 dark:text-white">{title}</h4>
         </div>
-        <div className="font-mono text-xs tabular-nums text-white">
+        <div className="font-mono text-xs tabular-nums text-slate-900 dark:text-white">
           {hovered ? `${hovered.label.slice(0, 10)}: ${formatVal(hovered.value)}` : `Latest: ${formatVal(latest.value)}`}
         </div>
       </div>

@@ -137,7 +137,22 @@ describe("buildDualPriceSeries", () => {
     expect(res.forecast.points.map((p) => p.value)).toEqual([19410, 18600, 18520]);
     expect(res.forecast.points[0].tsMs).toBeLessThan(res.forecast.points[1].tsMs);
     expect(res.forecast.points[1].tsMs).toBeLessThan(res.forecast.points[2].tsMs);
+    expect(res.forecast.points[2].isLatestForecast).toBe(true);
+    expect(res.forecast.points[0].modelVersion).toBe("sarimax-t31-tuned-v1");
+    expect(res.forecast.points[0].pairedActualValue).toBe(19450);
     expect(res.separatorMs).not.toBeNull();
+
+    // 7d calendar window keeps only recent observations relative to latest timestamp
+    const res7d = buildDualPriceSeries({
+      official: OFFICIAL,
+      forecasts: FORECASTS,
+      liveForecast,
+      productId: "gasoline_e5_ron92_ii",
+      range: "7d",
+      locale: "vi",
+    });
+    expect(res7d.forecast.points.length).toBeLessThanOrEqual(res.forecast.points.length);
+    expect(res7d.forecast.points[res7d.forecast.points.length - 1].value).toBe(18520);
   });
 
   it("handles empty forecast history cleanly while keeping actual series intact", () => {

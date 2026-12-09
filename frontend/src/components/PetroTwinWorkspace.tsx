@@ -8,7 +8,6 @@ import {
   formatPct,
   formatShortTime,
   formatVnd,
-  PRODUCT_LABELS,
   TARGET_PRODUCTS,
 } from "@/lib/format";
 import { getProductLabel, UI_TEXT, type Locale, type ThemeMode } from "@/lib/i18n";
@@ -25,7 +24,7 @@ import type {
   ReconciliationHistoryResponse,
   StatusResponse,
 } from "@/lib/types";
-import { MarketCharts } from "./MarketCharts";
+import { MarketTerminalView } from "./MarketTerminalView";
 import { MetricCard } from "./MetricCard";
 import {
   MLOpsMonitoringView,
@@ -182,7 +181,7 @@ export function PetroTwinWorkspace() {
 
   const loadProductHistory = useCallback(async (pid: string) => {
     try {
-      const hist = await petroTwinApi.getForecastHistory(pid, 100, 40);
+      const hist = await petroTwinApi.getForecastHistory(pid, 500, 500);
       setHistoryData(hist);
     } catch {
       setHistoryData(null);
@@ -346,13 +345,15 @@ export function PetroTwinWorkspace() {
     void hydrateLatest();
     const intervalId = window.setInterval(() => {
       void loadCoreData();
+      void hydrateLatest();
+      void loadProductHistory(selectedProduct);
     }, 5 * 60 * 1000);
 
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [loading, errorMsg, productsData, modelRole, health, loadCoreData]);
+  }, [loading, errorMsg, productsData, modelRole, health, loadCoreData, loadProductHistory, selectedProduct]);
 
   const activeForecast: ProductForecastItem | null = useMemo(() => {
     if (selectedLoggedRow && selectedLoggedRow.product_id === selectedProduct) {
@@ -436,6 +437,24 @@ export function PetroTwinWorkspace() {
                   <span className="text-slate-300 dark:text-[#2B3139]">·</span>
                   <span className="font-medium text-slate-700 dark:text-[#EAECEF]">
                     {getProductLabel(selectedProduct, locale)}
+                  </span>
+                  {activeForecast && (
+                    <>
+                      <span className="hidden text-slate-300 dark:text-[#2B3139] md:inline">·</span>
+                      <span className="hidden font-mono font-semibold tabular-nums text-sky-700 dark:text-[#60A5FA] md:inline">
+                        {formatVnd(
+                          activeForecast.scenario_no_bog.predicted_price,
+                          activeForecast.unit_code
+                        )}
+                      </span>
+                    </>
+                  )}
+                  <span className="hidden text-slate-300 dark:text-[#2B3139] lg:inline">·</span>
+                  <span className="hidden font-mono text-[11px] text-slate-500 dark:text-[#848E9C] lg:inline">
+                    {activeForecast?.scenario_no_bog.model_version ??
+                      (modelRole === "primary"
+                        ? (health?.primary_model_version ?? "SARIMAX")
+                        : (health?.backup_model_version ?? "XGBoost"))}
                   </span>
                   {lastUpdated && (
                     <>
@@ -523,7 +542,12 @@ export function PetroTwinWorkspace() {
                 type="button"
                 disabled={forecasting || loading}
                 onClick={() => void runLiveForecast()}
-                className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-50 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 sm:text-sm"
+                title={
+                  locale === "en"
+                    ? "Manual fallback trigger (forecasts update automatically)"
+                    : "Chạy dự báo thủ công (hệ thống tự động cập nhật khi có dữ liệu mới)"
+                }
+                className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 dark:border-[#2B3139] dark:bg-[#101319] dark:text-[#B7BDC6] dark:hover:border-[#3F4856] dark:hover:text-white"
               >
                 {forecasting ? t.running : t.runForecast}
               </button>
@@ -690,6 +714,7 @@ export function PetroTwinWorkspace() {
                         official={historyData?.official_actuals ?? []}
                         forecasts={historyData?.continuous_forecasts ?? []}
                         liveForecast={activeForecast}
+                        liveForecastedAtUtc={forecastBatch?.forecasted_at_utc ?? null}
                         productId={selectedProduct}
                         unitCode={selectedUnit}
                         productLabel={getProductLabel(selectedProduct, locale)}
@@ -963,13 +988,11 @@ export function PetroTwinWorkspace() {
                         </div>
                       </>
                     ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600 dark:text-zinc-400">
+                      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-[#848E9C]">
                         <span>
-                          {t.runPromptPrefix}{" "}
-                          <strong className="font-semibold text-slate-900 dark:text-white">
-                            {t.runForecast}
-                          </strong>{" "}
-                          {t.runPromptSuffix}
+                          {locale === "en"
+                            ? "Waiting for the next automated forecast batch from PetroTwin API. Historical actual prices remain available above."
+                            : "Chưa có bản dự báo mới nhất từ PetroTwin API. Dự báo sẽ tự động hiển thị khi dữ liệu Brent hoặc USD/VND cập nhật."}
                         </span>
                       </div>
                     )}
@@ -1052,75 +1075,23 @@ export function PetroTwinWorkspace() {
                 </section>
               )}
 
-              <div className="pt-legacy-dark">
-              {/* 02 · MARKET ANALYSIS */}
+              {/* 02 · MARKET TRADING TERMINAL */}
               {section === "market" && (
-                <section className="space-y-4">
-                  <MarketCharts
-                    official={historyData?.official_actuals ?? []}
-                    forecasts={historyData?.continuous_forecasts ?? []}
-                  />
-                  {forecastBatch ? (
-                    <div className="overflow-x-auto border border-[#262626] bg-[#101010]">
-                      <div className="border-b border-[#262626] px-4 py-2.5 font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                        4-PRODUCT LIVE FORECAST COMPARISON MATRIX
-                      </div>
-                      <table className="min-w-full divide-y divide-[#262626] text-left text-xs">
-                        <thead className="bg-[#080808] font-mono text-[10px] uppercase text-[#71717A]">
-                          <tr>
-                            <th className="px-4 py-2.5">Product</th>
-                            <th className="px-4 py-2.5 text-right">Prev Official</th>
-                            <th className="px-4 py-2.5 text-right">Base No-BOG</th>
-                            <th className="px-4 py-2.5 text-right">With-BOG</th>
-                            <th className="px-4 py-2.5 text-right">P(SPEND)</th>
-                            <th className="px-4 py-2.5">BOG Decision</th>
-                            <th className="px-4 py-2.5">Model Mode</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#1a1a1a] font-mono text-[11px] tabular-nums">
-                          {forecastBatch.forecasts.map((f) => (
-                            <tr key={f.product_id} className="hover:bg-[#151515]">
-                              <td className="px-4 py-2.5 font-sans text-xs font-medium text-white">
-                                {PRODUCT_LABELS[f.product_id] ?? f.product_id}
-                              </td>
-                              <td className="px-4 py-2.5 text-right text-[#A1A1AA]">
-                                {formatVnd(f.latest_domestic_price, "")}
-                              </td>
-                              <td className="px-4 py-2.5 text-right font-semibold text-white">
-                                {formatVnd(f.scenario_no_bog.predicted_price, "")}
-                              </td>
-                              <td className="px-4 py-2.5 text-right text-emerald-400">
-                                {f.scenario_with_bog.available
-                                  ? formatVnd(f.scenario_with_bog.predicted_price, "")
-                                  : "Not Activated"}
-                              </td>
-                              <td className="px-4 py-2.5 text-right text-[#A1A1AA]">
-                                {formatPct(f.bog_probability.p_spend)}
-                              </td>
-                              <td className="px-4 py-2.5">
-                                <span className="border border-[#262626] bg-[#080808] px-1.5 py-0.5 text-[10px]">
-                                  {f.bog_probability.predicted_label ?? "N/A"}
-                                </span>
-                              </td>
-                              <td className="px-4 py-2.5">
-                                {f.used_fallback ? (
-                                  <span className="text-amber-400">
-                                    fallback ({f.fallback_reason})
-                                  </span>
-                                ) : (
-                                  <span className="text-emerald-400">direct</span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <EmptyPanel message="Click RUN FORECAST in the top bar to generate a 4-product comparison matrix." />
-                  )}
-                </section>
+                <MarketTerminalView
+                  selectedProduct={selectedProduct}
+                  onSelectProduct={setSelectedProduct}
+                  productsData={productsData}
+                  official={historyData?.official_actuals ?? []}
+                  forecasts={historyData?.continuous_forecasts ?? []}
+                  activeForecast={activeForecast}
+                  forecastBatch={forecastBatch}
+                  unitCode={selectedUnit}
+                  locale={locale}
+                  theme={theme}
+                />
               )}
+
+              <div className="pt-legacy-dark">
 
               {/* 03 · PRICE FORECAST */}
               {section === "forecast" && (
@@ -1192,7 +1163,7 @@ export function PetroTwinWorkspace() {
                   </div>
 
                   {!activeForecast ? (
-                    <EmptyPanel message="Execute a forecast above or select a historical record in Historical Prices." />
+                    <EmptyPanel message={locale === "en" ? "No persisted forecast available yet. Forecasts update automatically when upstream Brent or USD/VND data changes." : "Chưa có dữ liệu dự báo mới nhất. Hệ thống sẽ tự động cập nhật khi có dữ liệu Brent hoặc USD/VND mới."} />
                   ) : (
                     <div className="space-y-4">
                       {selectedLoggedRow && (
@@ -1276,6 +1247,8 @@ export function PetroTwinWorkspace() {
                     official={historyData?.official_actuals ?? []}
                     forecasts={historyData?.continuous_forecasts ?? []}
                     liveForecast={activeForecast}
+                    liveForecastedAtUtc={forecastBatch?.forecasted_at_utc ?? null}
+                    productId={selectedProduct}
                     unitCode={selectedUnit}
                     productLabel={getProductLabel(selectedProduct, locale)}
                     locale={locale}
@@ -1289,7 +1262,7 @@ export function PetroTwinWorkspace() {
                     </div>
                     {!historyData?.continuous_forecasts?.length ? (
                       <div className="mt-3">
-                        <EmptyPanel message="No logged forecast records found for this product. Run a forecast with persist_to_log enabled to log entries." />
+                        <EmptyPanel message={locale === "en" ? "No persisted forecast records found for this product yet." : "Chưa có bản ghi dự báo nào được lưu cho mặt hàng này."} />
                       </div>
                     ) : (
                       <div className="mt-2 overflow-x-auto">
@@ -1364,7 +1337,7 @@ export function PetroTwinWorkspace() {
                   </div>
 
                   {!activeForecast ? (
-                    <EmptyPanel message="Run a forecast or load a logged forecast to inspect BOG probability and conditional scenarios." />
+                    <EmptyPanel message={locale === "en" ? "No persisted forecast available yet to inspect BOG probability and conditional scenarios." : "Chưa có bản dự báo để hiển thị xác suất và kịch bản Quỹ BOG."} />
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       <MetricCard
