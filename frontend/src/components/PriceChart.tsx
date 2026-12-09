@@ -1,6 +1,13 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import {
+  buildDualPriceSeries,
+  formatChartAxisDate,
+  type ChartPoint,
+  type ChartRangeKey,
+  type ChartSeriesKey,
+} from "@/lib/chartSeries";
 import { UI_TEXT, type Locale, type ThemeMode } from "@/lib/i18n";
 import type { LoggedForecastRow, OfficialPricePoint, ProductForecastItem } from "@/lib/types";
 import { EmptyPanel } from "./StatePanels";
@@ -9,135 +16,18 @@ interface PriceChartProps {
   official: OfficialPricePoint[];
   forecasts: LoggedForecastRow[];
   liveForecast?: ProductForecastItem | null;
+  productId?: string;
   unitCode: string;
   productLabel: string;
   locale?: Locale;
   theme?: ThemeMode;
 }
 
-type SeriesKey = "actual" | "no_bog" | "with_bog";
-type RangeKey = "15" | "30" | "40" | "all";
-
-interface ChartPoint {
-  tsMs: number;
-  dateText: string;
-  detailNote?: string;
-  value: number;
-  delta: number | null;
-  series: SeriesKey;
-  isLive?: boolean;
-}
-
-interface Segment {
-  x1Ms: number;
-  y1Val: number;
-  x2Ms: number;
-  y2Val: number;
-  isBridge?: boolean;
-}
-
-const MAX_SEGMENT_GAP_MS = 60 * 24 * 60 * 60 * 1000;
-
-function formatDateTime(tsStr: string, locale: Locale): string {
-  const ms = Date.parse(tsStr);
-  if (!Number.isFinite(ms)) return tsStr;
-  const d = new Date(ms);
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yyyy = d.getFullYear();
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mi = String(d.getMinutes()).padStart(2, "0");
-  return locale === "en" ? `${yyyy}-${mm}-${dd} ${hh}:${mi}` : `${dd}/${mm}/${yyyy} ${hh}:${mi}`;
-}
-
-function formatAxisDate(ms: number, locale: Locale): string {
-  const d = new Date(ms);
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yy = String(d.getFullYear()).slice(-2);
-  return locale === "en" ? `${mm}/${dd}/${yy}` : `${dd}/${mm}/${yy}`;
-}
-
-function buildSeries(
-  rawPoints: Array<{
-    tsMs: number;
-    dateText: string;
-    detailNote?: string;
-    value: number;
-    isLive?: boolean;
-  }>,
-  series: SeriesKey,
-  bridgeAnchor: { tsMs: number; value: number } | null
-): { points: ChartPoint[]; segments: Segment[] } {
-  const sorted = [...rawPoints].sort((a, b) => a.tsMs - b.tsMs);
-  const deduped: typeof sorted = [];
-  for (const pt of sorted) {
-    if (deduped.length > 0 && deduped[deduped.length - 1].tsMs === pt.tsMs) {
-      deduped[deduped.length - 1] = pt;
-    } else {
-      deduped.push(pt);
-    }
-  }
-
-  const points: ChartPoint[] = [];
-  const segments: Segment[] = [];
-
-  for (let i = 0; i < deduped.length; i++) {
-    const cur = deduped[i];
-    let delta: number | null = null;
-    if (i > 0) {
-      const prev = deduped[i - 1];
-      delta = cur.value - prev.value;
-      if (cur.tsMs - prev.tsMs <= MAX_SEGMENT_GAP_MS) {
-        segments.push({
-          x1Ms: prev.tsMs,
-          y1Val: prev.value,
-          x2Ms: cur.tsMs,
-          y2Val: cur.value,
-        });
-      }
-    } else if (bridgeAnchor !== null) {
-      delta = cur.value - bridgeAnchor.value;
-    }
-
-    points.push({
-      tsMs: cur.tsMs,
-      dateText: cur.dateText,
-      detailNote: cur.detailNote,
-      value: cur.value,
-      delta,
-      series,
-      isLive: cur.isLive,
-    });
-  }
-
-  // Bridge from latest official actual price to the first future forecast point so the
-  // forecast line is always visually connected even when there is only 1 upcoming period.
-  if (bridgeAnchor !== null && points.length > 0) {
-    const firstFuture = points.find((p) => p.tsMs > bridgeAnchor.tsMs);
-    if (firstFuture) {
-      const hasPrevBeforeAnchor = points.some(
-        (p) => p.tsMs <= bridgeAnchor.tsMs && firstFuture.tsMs - p.tsMs <= MAX_SEGMENT_GAP_MS
-      );
-      if (!hasPrevBeforeAnchor) {
-        segments.unshift({
-          x1Ms: bridgeAnchor.tsMs,
-          y1Val: bridgeAnchor.value,
-          x2Ms: firstFuture.tsMs,
-          y2Val: firstFuture.value,
-          isBridge: true,
-        });
-      }
-    }
-  }
-
-  return { points, segments };
-}
-
 export function PriceChart({
   official,
   forecasts,
   liveForecast,
+  productId,
   unitCode,
   productLabel,
   locale = "vi",
@@ -147,177 +37,56 @@ export function PriceChart({
   const isDark = theme === "dark";
   const numberLocale = locale === "en" ? "en-US" : "vi-VN";
 
-  const [range, setRange] = useState<RangeKey>("30");
-  const [visibleSeries, setVisibleSeries] = useState<Record<SeriesKey, boolean>>({
+  const [range, setRange] = useState<ChartRangeKey>("all");
+  const [visibleSeries, setVisibleSeries] = useState<Record<ChartSeriesKey, boolean>>({
     actual: true,
-    no_bog: true,
-    with_bog: true,
+    forecast: true,
   });
   const [hovered, setHovered] = useState<ChartPoint | null>(null);
 
   const seriesStyles: Record<
-    SeriesKey,
+    ChartSeriesKey,
     { label: string; color: string; dashArray?: string; strokeWidth: number }
   > = {
     actual: {
       label: t.chart.actualSeries,
-      color: isDark ? "#10B981" : "#059669",
-      strokeWidth: 2.8,
+      color: isDark ? "#00C087" : "#059669",
+      strokeWidth: 2.4,
     },
-    no_bog: {
-      label: t.chart.forecastNoBogSeries,
-      color: isDark ? "#38BDF8" : "#0284C7",
+    forecast: {
+      label: locale === "en" ? "Forecast Price" : "Giá dự đoán",
+      color: isDark ? "#3B82F6" : "#0284C7",
       dashArray: "7 4",
-      strokeWidth: 2.6,
-    },
-    with_bog: {
-      label: t.chart.forecastWithBogSeries,
-      color: isDark ? "#F59E0B" : "#D97706",
-      dashArray: "3 3",
       strokeWidth: 2.4,
     },
   };
 
-  const chartData = useMemo(() => {
-    const sortedActual = [...official]
-      .filter((d) => Number.isFinite(d.price_value))
-      .sort((a, b) => a.effective_at_local.localeCompare(b.effective_at_local));
+  const chartData = useMemo(
+    () =>
+      buildDualPriceSeries({
+        official,
+        forecasts,
+        liveForecast,
+        productId,
+        range,
+        locale,
+      }),
+    [official, forecasts, liveForecast, productId, range, locale]
+  );
 
-    const slicedActual =
-      range === "all" ? sortedActual : sortedActual.slice(-Number(range));
-
-    const rawActual: Array<{ tsMs: number; dateText: string; detailNote?: string; value: number }> =
-      [];
-    for (const pt of slicedActual) {
-      const ms = Date.parse(pt.effective_at_local);
-      if (!Number.isFinite(ms)) continue;
-      rawActual.push({
-        tsMs: ms,
-        dateText: formatDateTime(pt.effective_at_local, locale),
-        value: pt.price_value,
-      });
-    }
-
-    const minActualMs = rawActual.length > 0 ? rawActual[0].tsMs : -Infinity;
-    const latestActual =
-      rawActual.length > 0 ? rawActual[rawActual.length - 1] : null;
-    const bridgeAnchor = latestActual
-      ? { tsMs: latestActual.tsMs, value: latestActual.value }
-      : null;
-
-    const rawNoBog: Array<{
-      tsMs: number;
-      dateText: string;
-      detailNote?: string;
-      value: number;
-      isLive?: boolean;
-    }> = [];
-    const rawWithBog: Array<{
-      tsMs: number;
-      dateText: string;
-      detailNote?: string;
-      value: number;
-      isLive?: boolean;
-    }> = [];
-
-    const sortedLogged = [...forecasts].sort((a, b) =>
-      a.forecasted_at_utc.localeCompare(b.forecasted_at_utc)
-    );
-    for (const row of sortedLogged) {
-      const tsStr = row.target_effective_at_local || row.forecasted_at_utc;
-      const ms = Date.parse(tsStr);
-      if (!Number.isFinite(ms) || ms < minActualMs) continue;
-
-      if (Number.isFinite(row.scenario_no_bog)) {
-        rawNoBog.push({
-          tsMs: ms,
-          dateText: formatDateTime(tsStr, locale),
-          detailNote: row.model_version,
-          value: row.scenario_no_bog,
-        });
-      }
-      if (row.scenario_with_bog !== null && Number.isFinite(row.scenario_with_bog)) {
-        rawWithBog.push({
-          tsMs: ms,
-          dateText: formatDateTime(tsStr, locale),
-          detailNote: locale === "en" ? "BOG scenario" : "Kịch bản có BOG",
-          value: row.scenario_with_bog,
-        });
-      }
-    }
-
-    if (liveForecast) {
-      let liveMs = Date.parse(liveForecast.target_effective_at_local);
-      if (!Number.isFinite(liveMs) && latestActual) {
-        liveMs = latestActual.tsMs + 7 * 24 * 60 * 60 * 1000;
-      }
-      // Ensure live forecast plots cleanly to the right of latest actual if timestamps match
-      if (latestActual && liveMs <= latestActual.tsMs) {
-        liveMs = latestActual.tsMs + 7 * 24 * 60 * 60 * 1000;
-      }
-      if (Number.isFinite(liveMs)) {
-        const liveDate = formatDateTime(liveForecast.target_effective_at_local, locale);
-        const noBogVal = liveForecast.scenario_no_bog.predicted_price;
-        if (Number.isFinite(noBogVal)) {
-          rawNoBog.push({
-            tsMs: liveMs,
-            dateText: liveDate,
-            detailNote: `${liveForecast.scenario_no_bog.model_version} (Live)`,
-            value: noBogVal,
-            isLive: true,
-          });
-        }
-        if (
-          liveForecast.scenario_with_bog.available &&
-          liveForecast.scenario_with_bog.predicted_price !== null &&
-          Number.isFinite(liveForecast.scenario_with_bog.predicted_price)
-        ) {
-          rawWithBog.push({
-            tsMs: liveMs,
-            dateText: liveDate,
-            detailNote: locale === "en" ? "Live With-BOG" : "Dự báo có BOG (Live)",
-            value: liveForecast.scenario_with_bog.predicted_price,
-            isLive: true,
-          });
-        }
-      }
-    }
-
-    const seriesMap: Record<SeriesKey, { points: ChartPoint[]; segments: Segment[] }> = {
-      actual: buildSeries(rawActual, "actual", null),
-      no_bog: buildSeries(rawNoBog, "no_bog", bridgeAnchor),
-      with_bog: buildSeries(rawWithBog, "with_bog", bridgeAnchor),
-    };
-
-    const hasFutureForecast =
-      latestActual !== null &&
-      (["no_bog", "with_bog"] as SeriesKey[]).some((k) =>
-        seriesMap[k].points.some((p) => p.tsMs > latestActual.tsMs)
-      );
-
-    return {
-      seriesMap,
-      separatorMs: hasFutureForecast && latestActual ? latestActual.tsMs : null,
-    };
-  }, [official, forecasts, liveForecast, range, locale]);
-
-  const toggleSeries = (key: SeriesKey) => {
+  const toggleSeries = (key: ChartSeriesKey) => {
     setVisibleSeries((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const allPointsCount = (["actual", "no_bog", "with_bog"] as SeriesKey[]).reduce(
-    (sum, k) => sum + chartData.seriesMap[k].points.length,
-    0
-  );
-
+  const allPointsCount = chartData.actual.points.length + chartData.forecast.points.length;
   if (allPointsCount === 0) {
     return <EmptyPanel message={t.chart.emptyChart} />;
   }
 
-  const visiblePoints = (["actual", "no_bog", "with_bog"] as SeriesKey[]).flatMap((k) =>
-    visibleSeries[k] ? chartData.seriesMap[k].points : []
-  );
-
+  const visiblePoints = [
+    ...(visibleSeries.actual ? chartData.actual.points : []),
+    ...(visibleSeries.forecast ? chartData.forecast.points : []),
+  ];
   const hasVisiblePoints = visiblePoints.length > 0;
   const allTs = hasVisiblePoints ? visiblePoints.map((p) => p.tsMs) : [0, 86400000];
   const allVals = hasVisiblePoints ? visiblePoints.map((p) => p.value) : [0, 1000];
@@ -328,16 +97,16 @@ export function PriceChart({
 
   const minVal = Math.min(...allVals);
   const maxVal = Math.max(...allVals);
-  const pad = Math.max((maxVal - minVal) * 0.16, 260);
+  const pad = Math.max((maxVal - minVal) * 0.14, 240);
   const yMin = Math.max(0, minVal - pad);
   const yMax = maxVal + pad;
 
   const width = 960;
-  const height = 390;
+  const height = 410;
   const ml = 82;
-  const mr = 32;
-  const mt = 28;
-  const mb = 44;
+  const mr = 28;
+  const mt = 24;
+  const mb = 42;
   const innerW = width - ml - mr;
   const innerH = height - mt - mb;
 
@@ -348,203 +117,150 @@ export function PriceChart({
   const xTicks = Array.from({ length: 5 }, (_, i) => minTs + (tsSpan * i) / 4);
 
   const latestActualPt =
-    chartData.seriesMap.actual.points[chartData.seriesMap.actual.points.length - 1] ?? null;
-  const latestForecastNoBogPt =
-    chartData.seriesMap.no_bog.points[chartData.seriesMap.no_bog.points.length - 1] ?? null;
-  const latestForecastWithBogPt =
-    chartData.seriesMap.with_bog.points[chartData.seriesMap.with_bog.points.length - 1] ?? null;
+    chartData.actual.points[chartData.actual.points.length - 1] ?? null;
+  const latestForecastPt =
+    chartData.forecast.points[chartData.forecast.points.length - 1] ?? null;
 
-  const actualAreaPath =
-    visibleSeries.actual && chartData.seriesMap.actual.points.length >= 2
-      ? (() => {
-          const pts = chartData.seriesMap.actual.points;
-          const baseY = mt + innerH;
-          const lineCoords = pts.map((p) => `${xPos(p.tsMs)},${yPos(p.value)}`).join(" L ");
-          return `M ${xPos(pts[0].tsMs)},${baseY} L ${lineCoords} L ${xPos(pts[pts.length - 1].tsMs)},${baseY} Z`;
-        })()
-      : null;
+  const gridStroke = isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.08)";
+  const axisTextFill = isDark ? "#848E9C" : "#475569";
+  const forecastZoneFill = isDark ? "rgba(59,130,246,0.06)" : "rgba(2,132,199,0.05)";
+  const sepStroke = isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.2)";
 
-  const gridStroke = isDark ? "rgba(255,255,255,0.07)" : "rgba(15,23,42,0.08)";
-  const axisTextFill = isDark ? "#A1A1AA" : "#475569";
-  const forecastZoneFill = isDark ? "rgba(56,189,248,0.06)" : "rgba(2,132,199,0.06)";
-  const sepStroke = isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.22)";
+  const rangeOptions: Array<{ key: ChartRangeKey; label: string }> = [
+    { key: "15", label: t.chart.periods15 },
+    { key: "30", label: t.chart.periods30 },
+    { key: "40", label: t.chart.periods40 },
+    { key: "all", label: t.chart.all },
+  ];
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.08] dark:bg-[#0e1014] dark:shadow-none sm:p-6">
-      {/* Header row: Title + Summary Pills + Range selector */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white sm:text-xl">
-              {productLabel}
-            </h2>
-            <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-300">
-              {t.chart.titleSuffix}
+    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319] sm:p-5">
+      {/* Header row: Product Title + Active Legend Values + Time Range Selector */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3 dark:border-[#1E232D]">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+          <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white sm:text-lg">
+            {productLabel}
+          </h2>
+          {latestActualPt && (
+            <span className="inline-flex items-center gap-1.5 text-xs">
+              <span
+                className="inline-block h-2 w-2 rounded-full"
+                style={{ backgroundColor: seriesStyles.actual.color }}
+              />
+              <span className="text-slate-500 dark:text-[#848E9C]">{seriesStyles.actual.label}:</span>
+              <strong className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                {Math.round(latestActualPt.value).toLocaleString(numberLocale)}
+              </strong>
             </span>
-          </div>
-
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm">
-            {latestActualPt && (
-              <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-zinc-300">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: seriesStyles.actual.color }}
-                />
-                <span>{t.latestActual}:</span>
-                <strong className="font-semibold tabular-nums text-slate-900 dark:text-white">
-                  {Math.round(latestActualPt.value).toLocaleString(numberLocale)} {unitCode}
-                </strong>
-              </span>
-            )}
-            {latestForecastNoBogPt && (
-              <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-zinc-300">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: seriesStyles.no_bog.color }}
-                />
-                <span>{t.forecastNoBog}:</span>
-                <strong className="font-semibold tabular-nums text-sky-700 dark:text-sky-300">
-                  {Math.round(latestForecastNoBogPt.value).toLocaleString(numberLocale)} {unitCode}
-                </strong>
-                {latestActualPt && (
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-xs font-medium tabular-nums ${
-                      latestForecastNoBogPt.value - latestActualPt.value > 0
-                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
-                        : latestForecastNoBogPt.value - latestActualPt.value < 0
-                          ? "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"
-                          : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-zinc-300"
-                    }`}
-                  >
-                    {latestForecastNoBogPt.value - latestActualPt.value > 0 ? "+" : ""}
-                    {Math.round(
-                      latestForecastNoBogPt.value - latestActualPt.value
-                    ).toLocaleString(numberLocale)}
-                  </span>
-                )}
-              </span>
-            )}
-            {latestForecastWithBogPt && (
-              <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-zinc-300">
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: seriesStyles.with_bog.color }}
-                />
-                <span>{t.forecastWithBog}:</span>
-                <strong className="font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                  {Math.round(latestForecastWithBogPt.value).toLocaleString(numberLocale)}{" "}
-                  {unitCode}
-                </strong>
-              </span>
-            )}
-          </div>
+          )}
+          {latestForecastPt && (
+            <span className="inline-flex items-center gap-1.5 text-xs">
+              <span
+                className="inline-block h-0.5 w-3.5 border-t-2 border-dashed"
+                style={{ borderColor: seriesStyles.forecast.color }}
+              />
+              <span className="text-slate-500 dark:text-[#848E9C]">{seriesStyles.forecast.label}:</span>
+              <strong className="font-mono font-semibold tabular-nums text-sky-700 dark:text-[#60A5FA]">
+                {Math.round(latestForecastPt.value).toLocaleString(numberLocale)}
+              </strong>
+            </span>
+          )}
         </div>
 
-        {/* Period range selector */}
         <div
           role="group"
           aria-label={t.chart.rangeAria}
-          className="inline-flex items-center rounded-lg bg-slate-100 p-1 dark:bg-white/[0.05]"
+          className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-[#1E232D] dark:bg-[#0B0D10]"
         >
-          {(
-            [
-              { key: "15", label: t.chart.periods15 },
-              { key: "30", label: t.chart.periods30 },
-              { key: "40", label: t.chart.periods40 },
-              { key: "all", label: t.chart.all },
-            ] as Array<{ key: RangeKey; label: string }>
-          ).map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setRange(item.key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                range === item.key
-                  ? "bg-sky-600 text-white shadow-sm dark:bg-white dark:text-zinc-950"
-                  : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          {rangeOptions.map((opt) => {
+            const active = range === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setRange(opt.key)}
+                aria-pressed={active}
+                className={`rounded px-2.5 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
+                  active
+                    ? "bg-slate-900 text-white dark:bg-[#1E232D] dark:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-[#848E9C] dark:hover:text-white"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Interactive Series Toggle Legend */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-slate-200/80 py-3 dark:border-white/[0.06]">
+      {/* Series Toggles & Point Counts */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          {(["actual", "no_bog", "with_bog"] as SeriesKey[]).map((key) => {
+          {(["actual", "forecast"] as ChartSeriesKey[]).map((key) => {
             const style = seriesStyles[key];
-            const pts = chartData.seriesMap[key].points;
-            const isEmpty = pts.length === 0;
-            const isActive = visibleSeries[key] && !isEmpty;
-
+            const active = visibleSeries[key];
+            const count = chartData[key].points.length;
             return (
               <button
                 key={key}
                 type="button"
-                disabled={isEmpty}
                 onClick={() => toggleSeries(key)}
-                aria-pressed={isActive}
-                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                  isEmpty
-                    ? "cursor-not-allowed border-transparent bg-slate-100 text-slate-400 dark:bg-white/[0.02] dark:text-zinc-500"
-                    : isActive
-                      ? "border-slate-300 bg-slate-100 text-slate-900 dark:border-white/15 dark:bg-white/[0.09] dark:text-white"
-                      : "border-transparent bg-slate-50 text-slate-500 hover:bg-slate-100 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:bg-white/[0.06]"
+                aria-pressed={active}
+                className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
+                  active
+                    ? "border-slate-300 bg-white text-slate-900 dark:border-[#2B3139] dark:bg-[#161A22] dark:text-white"
+                    : "border-slate-200 bg-transparent text-slate-400 line-through dark:border-[#1E232D] dark:text-[#5E6673]"
                 }`}
               >
-                <svg aria-hidden="true" width="22" height="8" viewBox="0 0 22 8" className="shrink-0">
-                  <line
-                    x1="0"
-                    y1="4"
-                    x2="22"
-                    y2="4"
-                    stroke={isEmpty ? "#94A3B8" : style.color}
-                    strokeWidth={style.strokeWidth}
-                    strokeDasharray={style.dashArray}
-                    strokeOpacity={isActive ? 1 : 0.4}
+                {style.dashArray ? (
+                  <span
+                    className="inline-block h-0 w-4 border-t-2 border-dashed"
+                    style={{ borderColor: style.color }}
                   />
-                </svg>
-                <span>{style.label}</span>
-                {isEmpty ? (
-                  <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] font-normal text-slate-500 dark:bg-white/[0.05] dark:text-zinc-400">
-                    {t.chart.noDataBadge}
-                  </span>
                 ) : (
-                  <span className="tabular-nums opacity-70">({pts.length})</span>
+                  <span
+                    className="inline-block h-0.5 w-4"
+                    style={{ backgroundColor: style.color }}
+                  />
                 )}
+                <span>{style.label}</span>
+                <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-[#848E9C]">
+                  ({count})
+                </span>
               </button>
             );
           })}
         </div>
 
-        <span className="text-xs text-slate-500 dark:text-zinc-400">{t.chart.bridgeNote}</span>
+        <span className="font-mono text-[11px] text-slate-500 dark:text-[#848E9C]">
+          {unitCode}
+        </span>
       </div>
 
-      {/* SVG Combined Chart */}
-      <div className="relative mt-4 overflow-x-auto">
+      {/* Empty forecast history notice (still displays full actual price history cleanly) */}
+      {!chartData.hasForecastHistory && (
+        <div
+          role="status"
+          className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C]"
+        >
+          {locale === "en"
+            ? "No persisted forecast history yet for this product. Historical actual prices are displayed below."
+            : "Chưa có lịch sử dự báo đã lưu cho mặt hàng này. Biểu đồ đang hiển thị toàn bộ lịch sử giá thực tế."}
+        </div>
+      )}
+
+      {/* Main SVG Trading Chart */}
+      <div className="relative mt-3 w-full overflow-x-auto">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-auto w-full min-w-[640px] select-none"
           role="img"
-          aria-label={`${productLabel} — ${t.chart.titleSuffix}`}
+          aria-label={`${productLabel} — ${seriesStyles.actual.label} vs ${seriesStyles.forecast.label}`}
+          className="h-auto w-full min-w-[600px] select-none"
           onMouseLeave={() => setHovered(null)}
         >
-          <defs>
-            <linearGradient id="actualAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop
-                offset="0%"
-                stopColor={seriesStyles.actual.color}
-                stopOpacity={isDark ? 0.2 : 0.16}
-              />
-              <stop offset="100%" stopColor={seriesStyles.actual.color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-
           {/* Forecast horizon shaded zone */}
           {chartData.separatorMs !== null && (
-            <g>
+            <>
               <rect
                 x={xPos(chartData.separatorMs)}
                 y={mt}
@@ -558,182 +274,196 @@ export function PriceChart({
                 x2={xPos(chartData.separatorMs)}
                 y2={mt + innerH}
                 stroke={sepStroke}
-                strokeWidth="1.25"
                 strokeDasharray="4 4"
+                strokeWidth="1"
               />
-              <text
-                x={Math.min(xPos(chartData.separatorMs) + 8, ml + innerW - 95)}
-                y={mt + 14}
-                fill={seriesStyles.no_bog.color}
-                fontSize="11"
-                fontWeight="600"
-              >
-                {t.chart.forecastZone} →
-              </text>
-            </g>
+            </>
           )}
 
-          {/* Horizontal Y grid & labels */}
-          {yTicks.map((v, idx) => {
-            const y = yPos(v);
+          {/* Horizontal Grid + Y Axis Labels */}
+          {yTicks.map((val, idx) => {
+            const y = yPos(val);
             return (
-              <g key={idx}>
-                <line x1={ml} y1={y} x2={ml + innerW} y2={y} stroke={gridStroke} strokeWidth="1" />
+              <g key={`y-${idx}`}>
+                <line
+                  x1={ml}
+                  y1={y}
+                  x2={ml + innerW}
+                  y2={y}
+                  stroke={gridStroke}
+                  strokeWidth="1"
+                />
                 <text
                   x={ml - 10}
                   y={y + 4}
                   textAnchor="end"
                   fill={axisTextFill}
                   fontSize="11"
-                  className="tabular-nums"
+                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                 >
-                  {Math.round(v).toLocaleString(numberLocale)}
+                  {Math.round(val).toLocaleString(numberLocale)}
                 </text>
               </g>
             );
           })}
 
-          {/* X axis labels */}
-          {xTicks.map((ms, idx) => (
-            <text
-              key={idx}
-              x={xPos(ms)}
-              y={height - 14}
-              textAnchor="middle"
-              fill={axisTextFill}
-              fontSize="11"
-              className="tabular-nums"
-            >
-              {formatAxisDate(ms, locale)}
-            </text>
-          ))}
-
-          {/* Subtle gradient under Actual Price line */}
-          {actualAreaPath && <path d={actualAreaPath} fill="url(#actualAreaGrad)" />}
-
-          {/* Line segments for Actual, Forecast (No BOG), Forecast (With BOG) */}
-          {(["actual", "no_bog", "with_bog"] as SeriesKey[]).map((key) => {
-            if (!visibleSeries[key]) return null;
-            const style = seriesStyles[key];
+          {/* X Axis Labels */}
+          {xTicks.map((ms, idx) => {
+            const x = xPos(ms);
             return (
-              <g key={key}>
-                {chartData.seriesMap[key].segments.map((seg, idx) => (
-                  <line
-                    key={idx}
-                    x1={xPos(seg.x1Ms)}
-                    y1={yPos(seg.y1Val)}
-                    x2={xPos(seg.x2Ms)}
-                    y2={yPos(seg.y2Val)}
-                    stroke={style.color}
-                    strokeWidth={style.strokeWidth}
-                    strokeDasharray={seg.isBridge ? "6 4" : style.dashArray}
-                    strokeLinecap="round"
-                  />
-                ))}
-              </g>
+              <text
+                key={`x-${idx}`}
+                x={x}
+                y={height - 14}
+                textAnchor="middle"
+                fill={axisTextFill}
+                fontSize="11"
+                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+              >
+                {formatChartAxisDate(ms, locale)}
+              </text>
             );
           })}
 
-          {/* Hover vertical guideline */}
+          {/* Actual Price Series (Solid Green) */}
+          {visibleSeries.actual &&
+            chartData.actual.segments.map((seg, i) => (
+              <line
+                key={`a-seg-${i}`}
+                x1={xPos(seg.x1Ms)}
+                y1={yPos(seg.y1Val)}
+                x2={xPos(seg.x2Ms)}
+                y2={yPos(seg.y2Val)}
+                stroke={seriesStyles.actual.color}
+                strokeWidth={seriesStyles.actual.strokeWidth}
+                strokeLinecap="round"
+              />
+            ))}
+
+          {/* Forecast Price Series (Dashed Blue) */}
+          {visibleSeries.forecast &&
+            chartData.forecast.segments.map((seg, i) => (
+              <line
+                key={`f-seg-${i}`}
+                x1={xPos(seg.x1Ms)}
+                y1={yPos(seg.y1Val)}
+                x2={xPos(seg.x2Ms)}
+                y2={yPos(seg.y2Val)}
+                stroke={seriesStyles.forecast.color}
+                strokeWidth={seriesStyles.forecast.strokeWidth}
+                strokeDasharray={seriesStyles.forecast.dashArray}
+                strokeOpacity={seg.isBridge ? 0.65 : 1}
+                strokeLinecap="round"
+              />
+            ))}
+
+          {/* Interactive Hover Crosshair */}
           {hovered && (
-            <line
-              x1={xPos(hovered.tsMs)}
-              y1={mt}
-              x2={xPos(hovered.tsMs)}
-              y2={mt + innerH}
-              stroke={sepStroke}
-              strokeWidth="1"
-              strokeDasharray="3 3"
-            />
+            <>
+              <line
+                x1={xPos(hovered.tsMs)}
+                y1={mt}
+                x2={xPos(hovered.tsMs)}
+                y2={mt + innerH}
+                stroke={isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.2)"}
+                strokeDasharray="3 3"
+                strokeWidth="1"
+              />
+              <line
+                x1={ml}
+                y1={yPos(hovered.value)}
+                x2={ml + innerW}
+                y2={yPos(hovered.value)}
+                stroke={isDark ? "rgba(255,255,255,0.16)" : "rgba(15,23,42,0.15)"}
+                strokeDasharray="3 3"
+                strokeWidth="1"
+              />
+            </>
           )}
 
-          {/* Interactive data point markers */}
-          {(["actual", "no_bog", "with_bog"] as SeriesKey[]).map((key) => {
+          {/* Interactive Data Points */}
+          {(["actual", "forecast"] as ChartSeriesKey[]).map((key) => {
             if (!visibleSeries[key]) return null;
             const style = seriesStyles[key];
-            return (
-              <g key={`pts-${key}`}>
-                {chartData.seriesMap[key].points.map((pt, idx) => {
-                  const cx = xPos(pt.tsMs);
-                  const cy = yPos(pt.value);
-                  const isHovered =
-                    hovered?.tsMs === pt.tsMs && hovered?.series === pt.series;
-                  const radius = isHovered ? 6.5 : pt.isLive ? 5.5 : key === "actual" ? 3.5 : 4.2;
-
-                  return (
-                    <g key={idx}>
-                      {pt.isLive && (
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r={10}
-                          fill={style.color}
-                          fillOpacity={0.18}
-                        />
-                      )}
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r={radius}
-                        fill={style.color}
-                        stroke={isDark ? "#0e1014" : "#ffffff"}
-                        strokeWidth={isHovered || pt.isLive ? 2.2 : 1.4}
-                        className="cursor-pointer transition-all"
-                        onMouseEnter={() => setHovered(pt)}
-                      />
-                    </g>
-                  );
-                })}
-              </g>
-            );
+            const pts = chartData[key].points;
+            return pts.map((pt, idx) => {
+              const cx = xPos(pt.tsMs);
+              const cy = yPos(pt.value);
+              const isSelected =
+                hovered !== null && hovered.series === pt.series && hovered.tsMs === pt.tsMs;
+              const isEndpoint = idx === pts.length - 1 || pt.isLive;
+              return (
+                <g key={`${key}-pt-${idx}`}>
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={isSelected ? 5.5 : isEndpoint ? 4 : 2.5}
+                    fill={isSelected || isEndpoint ? style.color : isDark ? "#101319" : "#ffffff"}
+                    stroke={style.color}
+                    strokeWidth={isSelected ? 2 : 1.5}
+                  />
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={11}
+                    fill="transparent"
+                    className="cursor-crosshair"
+                    onMouseEnter={() => setHovered(pt)}
+                  />
+                </g>
+              );
+            });
           })}
         </svg>
+      </div>
 
-        {/* Bottom Interactive Inspection Bar */}
-        <div className="mt-2 flex min-h-[38px] flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2 text-xs dark:bg-white/[0.03]">
-          {hovered ? (
-            <>
-              <div className="flex flex-wrap items-center gap-2.5">
+      {/* Crisp Fixed Tooltip / Inspection Strip (Zero Layout Shift) */}
+      <div className="mt-3 flex min-h-[40px] flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E232D] dark:bg-[#0B0D10]">
+        {hovered ? (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <span
+                className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 font-semibold"
+                style={{
+                  backgroundColor:
+                    hovered.series === "actual"
+                      ? "rgba(0,192,135,0.14)"
+                      : "rgba(59,130,246,0.14)",
+                  color: seriesStyles[hovered.series].color,
+                }}
+              >
+                {seriesStyles[hovered.series].label}
+              </span>
+              <span className="font-mono tabular-nums text-slate-600 dark:text-[#848E9C]">
+                {hovered.dateText}
+              </span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                {Math.round(hovered.value).toLocaleString(numberLocale)} {unitCode}
+              </strong>
+              {hovered.delta !== null && (
                 <span
-                  className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold"
-                  style={{
-                    backgroundColor: `${seriesStyles[hovered.series].color}22`,
-                    color: seriesStyles[hovered.series].color,
-                  }}
+                  className={`font-mono font-medium tabular-nums ${
+                    hovered.delta > 0
+                      ? "text-emerald-600 dark:text-[#00C087]"
+                      : hovered.delta < 0
+                        ? "text-red-600 dark:text-[#F6465D]"
+                        : "text-slate-500 dark:text-[#848E9C]"
+                  }`}
                 >
-                  {seriesStyles[hovered.series].label}
-                </span>
-                <span className="tabular-nums text-slate-600 dark:text-zinc-300">
-                  {hovered.dateText}
-                </span>
-                <strong className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
-                  {Math.round(hovered.value).toLocaleString(numberLocale)} {unitCode}
-                </strong>
-                {hovered.delta !== null && (
-                  <span
-                    className={`font-medium tabular-nums ${
-                      hovered.delta > 0
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : hovered.delta < 0
-                          ? "text-red-600 dark:text-red-400"
-                          : "text-slate-500 dark:text-zinc-400"
-                    }`}
-                  >
-                    ({hovered.delta > 0 ? "+" : ""}
-                    {Math.round(hovered.delta).toLocaleString(numberLocale)} {unitCode})
-                  </span>
-                )}
-              </div>
-              {hovered.detailNote && (
-                <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
-                  {hovered.detailNote}
+                  {hovered.delta > 0 ? "+" : ""}
+                  {Math.round(hovered.delta).toLocaleString(numberLocale)}
                 </span>
               )}
-            </>
-          ) : (
-            <span className="text-slate-500 dark:text-zinc-400">{t.chart.hoverHint}</span>
-          )}
-        </div>
+            </div>
+            {hovered.detailNote && (
+              <span className="font-mono text-[11px] text-slate-500 dark:text-[#848E9C]">
+                {hovered.detailNote}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="text-slate-500 dark:text-[#848E9C]">{t.chart.hoverHint}</span>
+        )}
       </div>
     </div>
   );

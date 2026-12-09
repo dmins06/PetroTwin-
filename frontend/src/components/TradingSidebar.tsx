@@ -9,7 +9,6 @@ export type SectionId =
   | "market"
   | "forecast"
   | "bog"
-  | "xai"
   | "history"
   | "reconciliation"
   | "performance"
@@ -20,7 +19,6 @@ export type SectionId =
 export const NAV_ITEMS: Array<{ id: SectionId; key: keyof (typeof UI_TEXT)["vi"]["nav"] }> = [
   { id: "overview", key: "overview" },
   { id: "forecast", key: "forecast" },
-  { id: "xai", key: "xai" },
   { id: "market", key: "market" },
   { id: "history", key: "history" },
   { id: "monitoring", key: "monitoring" },
@@ -68,18 +66,6 @@ function NavIcon({ id }: { id: SectionId }) {
             strokeDasharray="3 2"
           />
           <circle cx="17" cy="6" r="2" fill="currentColor" />
-        </svg>
-      );
-    case "xai":
-      return (
-        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4 shrink-0">
-          <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.6" />
-          <path
-            d="M10 9V13.5M10 6.5H10.01"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
         </svg>
       );
     case "market":

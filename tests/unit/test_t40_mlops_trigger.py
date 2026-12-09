@@ -430,7 +430,8 @@ def test_t40_workflow_yaml_wires_trigger_cli_and_mlops_config_defaults() -> None
     assert runner_idx < trigger_idx < confirm_idx
 
     setup_py = next(s for s in steps if s.get("name") == "Set up Python")
-    assert str(setup_py["with"]["python-version"]) == "3.13"
+    py_ver = str(setup_py["with"]["python-version"])
+    assert py_ver == "3.13" or py_ver.startswith("3.13.")
     assert "Verify Python 3.13 runtime alignment" in step_names
 
     install_step = next(s for s in steps if s.get("name") == "Install dependencies")

@@ -14,9 +14,11 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+import pandas as pd
 import yaml
 
 from petrotwin.collectors.locks import file_lock
+from petrotwin.db.tidb import SQLAlchemyError, TiDBForecastLogStore, create_forecast_log_store
 from petrotwin.monitoring.forecast_log import ForecastLogStore
 from petrotwin.monitoring.mlops import (
     MarketChangeTrigger,
@@ -55,7 +57,7 @@ def _is_transient_error(exc: BaseException) -> bool:
 
 
 def _safe_log_pipeline_execution(
-    store: ForecastLogStore | None,
+    store: ForecastLogStore | TiDBForecastLogStore | None,
     *,
     run_id: str,
     job_type: str,
@@ -82,7 +84,7 @@ def _safe_log_pipeline_execution(
             error_message=error_message,
             retry_count=retry_count,
         )
-    except (OSError, RuntimeError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:  # pragma: no cover - defensive telemetry fallback
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, sqlite3.Error, SQLAlchemyError) as exc:  # pragma: no cover - defensive telemetry fallback
         logger.warning(
             "Failed to persist pipeline_execution_log entry: %s",
             exc,
@@ -178,6 +180,7 @@ def main(
         state_path=trigger_cfg["state_path"],
         brent_csv=cfg["data"]["raw_brent_path"],
         fx_csv=cfg["data"]["raw_fx_path"],
+        domestic_csv=cfg["data"].get("raw_comeco_path"),
     )
 
     if args.dry_run:
@@ -218,10 +221,10 @@ def main(
                     "details": {"lock_name": lock_name},
                 },
             )
-            store_for_lock: ForecastLogStore | None = None
+            store_for_lock: ForecastLogStore | TiDBForecastLogStore | None = None
             try:
-                store_for_lock = ForecastLogStore(cfg["monitoring"]["db_path"])
-            except (OSError, RuntimeError, ValueError, KeyError, TypeError, sqlite3.Error):
+                store_for_lock = create_forecast_log_store(cfg["monitoring"]["db_path"])
+            except (OSError, RuntimeError, ValueError, KeyError, TypeError, sqlite3.Error, SQLAlchemyError):
                 store_for_lock = None
             _safe_log_pipeline_execution(
                 store_for_lock,
@@ -234,6 +237,8 @@ def main(
                 trigger_reason="skipped_lock_busy",
                 retry_count=0,
             )
+            if store_for_lock is not None:
+                store_for_lock.close()
             busy_output = {
                 "run_id": run_id,
                 "status": "skipped_lock_busy",
@@ -249,10 +254,10 @@ def main(
         start_mono = time.monotonic()
         exit_code = 0
 
-        store: ForecastLogStore | None = None
+        store: ForecastLogStore | TiDBForecastLogStore | None = None
         try:
-            store = ForecastLogStore(cfg["monitoring"]["db_path"])
-        except (OSError, RuntimeError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+            store = create_forecast_log_store(cfg["monitoring"]["db_path"])
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, sqlite3.Error, SQLAlchemyError) as exc:
             logger.warning(
                 "Could not initialize ForecastLogStore prior to trigger: %s",
                 exc,
@@ -302,6 +307,7 @@ def main(
             batch: dict[str, Any] | None = None
 
             for attempt in range(1, retry_max_attempts + 1):
+                service = None
                 try:
                     service = _create_forecast_service(args.config)
                     batch = _invoke_triggered_batch(service, decision)
@@ -362,6 +368,9 @@ def main(
                         },
                     )
                     break
+                finally:
+                    if service is not None and hasattr(service, "close"):
+                        service.close()
 
             finished_at_utc = _utc_now_iso()
             duration_ms = int((time.monotonic() - start_mono) * 1000)
@@ -446,8 +455,11 @@ def main(
             rec_started_utc = _utc_now_iso()
             rec_start_mono = time.monotonic()
             try:
-                rec_store = store or ForecastLogStore(cfg["monitoring"]["db_path"])
-                actuals = load_official_prices(cfg["data"]["processed_dir"])
+                rec_store = store or create_forecast_log_store(cfg["monitoring"]["db_path"])
+                if isinstance(rec_store, TiDBForecastLogStore):
+                    actuals = pd.DataFrame(rec_store.list_current_domestic_observations())
+                else:
+                    actuals = load_official_prices(cfg["data"]["processed_dir"])
                 rec_result = reconcile_forecasts_with_actuals(
                     rec_store, actuals, config_path=args.config
                 )
@@ -483,6 +495,7 @@ def main(
                 KeyError,
                 TypeError,
                 sqlite3.Error,
+                SQLAlchemyError,
             ) as exc:
                 rec_finished_utc = _utc_now_iso()
                 rec_duration_ms = int((time.monotonic() - rec_start_mono) * 1000)
@@ -506,6 +519,8 @@ def main(
                     extra={"event": "reconciliation_failed", "run_id": rec_run_id},
                 )
 
+        if store is not None:
+            store.close()
         print(json.dumps(output, indent=2, ensure_ascii=False))
         return exit_code
 

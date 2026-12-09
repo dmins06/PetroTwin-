@@ -82,7 +82,7 @@ def api_bundle(tmp_path: Path) -> tuple[PetroTwinForecastService, TestClient]:
     return svc, TestClient(app)
 
 
-def test_2026_shap_lock_returns_unavailable_without_timestamp_rewrite(
+def test_2026_forecast_preserves_timestamp_and_omits_removed_xai(
     api_bundle: tuple[PetroTwinForecastService, TestClient],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -90,14 +90,19 @@ def test_2026_shap_lock_returns_unavailable_without_timestamp_rewrite(
     assert svc.inference is not None
 
     seen_years: list[int] = []
-    orig_explain = svc.inference.explain_price
+    orig_predict = svc.inference.predict_price
 
-    def spy_explain(df: pd.DataFrame):
+    def spy_predict(df: pd.DataFrame, *args, **kwargs):
         ts = pd.to_datetime(df["effective_at_local"], utc=True).dt.tz_convert("Asia/Ho_Chi_Minh")
         seen_years.extend(int(y) for y in ts.dt.year.tolist())
-        return orig_explain(df)
+        return orig_predict(df, *args, **kwargs)
 
-    monkeypatch.setattr(svc.inference, "explain_price", spy_explain)
+    monkeypatch.setattr(svc.inference, "predict_price", spy_predict)
+    monkeypatch.setattr(
+        svc.inference,
+        "explain_price",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("explain_price must not be called")),
+    )
 
     resp = client.post(
         "/api/v1/forecast",
@@ -115,7 +120,7 @@ def test_2026_shap_lock_returns_unavailable_without_timestamp_rewrite(
     assert resp.status_code == 200
     body = resp.json()
 
-    # Verify explain_price was ONLY called with 2026 (zero 2025 proxy rewrite)
+    # Verify predict_price was ONLY called with 2026 (zero 2025 proxy rewrite)
     assert seen_years == [2026]
 
     # Top-level T43/T44 metadata
@@ -129,31 +134,11 @@ def test_2026_shap_lock_returns_unavailable_without_timestamp_rewrite(
     assert fc["scenario_no_bog"]["predicted_price"] > 0
     assert fc["bog_probability"]["p_spend"] is not None
     assert fc["component_status"]["price"] == "available"
-    assert fc["component_status"]["explanation"] == "unavailable"
-
-    expl = fc["explanation"]
-    assert expl["status"] == "unavailable"
-    assert expl["unavailable_reason"] is not None
-    assert "2026" in expl["unavailable_reason"] or "Final test is locked" in expl["unavailable_reason"]
-    assert expl["causal_interpretation"] is False
-    assert expl["base_value"] is None
-    assert expl["y_pred_explained"] is None
-    assert expl["top_driver"] is None
-    assert expl["contributions_vnd"] == {}
-    assert expl["top_features"] == []
-
-    spec = expl["specification_status"]
-    assert spec["verified_count"] == 6
-    assert spec["unresolved_count"] == 0
-    assert spec["q6_spec_source"] == "supplementary_specification"
-    assert spec["t33_completion_status"] == "DONE_WITH_SUPPLEMENTARY_Q6"
-    assert set(expl["answers"].keys()) == UNIFIED_Q_KEYS
-    assert "q1_top_driver" not in expl["answers"]
-    assert "không khả dụng" in expl["answers"]["q1_brent_impact"]
-    assert "calibration_verified=False" in expl["answers"]["q6_reliability_and_limitations"]
+    assert "explanation" not in fc
+    assert "explanation" not in fc["component_status"]
 
 
-def test_pre_2026_shap_available_with_unified_q1_to_q6(
+def test_pre_2026_forecast_returns_price_and_bog_without_xai(
     api_bundle: tuple[PetroTwinForecastService, TestClient],
 ) -> None:
     _, client = api_bundle
@@ -179,30 +164,10 @@ def test_pre_2026_shap_available_with_unified_q1_to_q6(
 
     fc = body["forecasts"][0]
     assert fc["horizon"] == 1
-    assert fc["component_status"]["explanation"] == "available"
-
-    expl = fc["explanation"]
-    assert expl["status"] == "available"
-    assert expl["unavailable_reason"] is None
-    assert expl["causal_interpretation"] is False
-    assert expl["base_value"] is not None
-    assert expl["y_pred_explained"] is not None
-    assert expl["top_driver"] is not None
-    assert set(expl["contributions_vnd"].keys()) == {
-        "brent_and_combined",
-        "exchange_rate",
-        "domestic_price_history",
-    }
-    assert len(expl["top_features"]) > 0
-    assert set(expl["answers"].keys()) == UNIFIED_Q_KEYS
-    assert "q1_top_driver" not in expl["answers"]
-
-    spec = expl["specification_status"]
-    assert spec["verified_count"] == 6
-    assert spec["unresolved_count"] == 0
-    assert spec["q6_spec_source"] == "supplementary_specification"
-    assert spec["q6_spec_doc"] == "docs/T33_Q6_Specification.md"
-    assert spec["t33_completion_status"] == "DONE_WITH_SUPPLEMENTARY_Q6"
+    assert fc["scenario_no_bog"]["predicted_price"] > 0
+    assert fc["component_status"]["price"] == "available"
+    assert "explanation" not in fc
+    assert "explanation" not in fc["component_status"]
 
 
 def test_missing_market_observation_dates_rejected_with_http_400(
@@ -301,7 +266,6 @@ def test_reconciliation_history_endpoint_returns_logged_runs(
     [
         ("predict_bog_probability", "bog_probability"),
         ("predict_bog_scenario", "bog_scenario"),
-        ("explain_price", "explanation"),
     ],
 )
 def test_component_failure_isolation_preserves_price_forecast(
@@ -343,9 +307,6 @@ def test_component_failure_isolation_preserves_price_forecast(
     elif expected_unavailable_component == "bog_scenario":
         assert fc["scenario_with_bog"]["available"] is False
         assert fc["scenario_with_bog"]["predicted_price"] is None
-    elif expected_unavailable_component == "explanation":
-        assert fc["explanation"]["status"] == "unavailable"
-        assert "Simulated failure" in fc["explanation"]["unavailable_reason"]
 
 
 def test_all_four_target_products_verified_through_api(
@@ -378,4 +339,4 @@ def test_all_four_target_products_verified_through_api(
     for item in body["forecasts"]:
         assert item["scenario_no_bog"]["predicted_price"] > 0
         assert item["horizon"] == 1
-        assert set(item["explanation"]["answers"].keys()) == UNIFIED_Q_KEYS
+        assert "explanation" not in item

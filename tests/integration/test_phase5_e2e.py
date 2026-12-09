@@ -196,13 +196,8 @@ def test_e2e_unified_forecast_four_target_products_and_api_contract(
         assert fc["horizon"] == 1
         assert fc["scenario_no_bog"]["predicted_price"] > 0
         assert fc["component_status"]["price"] == "available"
-        # 2026 target preserves real timestamp -> TreeSHAP unavailable honestly, Q1-Q6 intact
-        expl = fc["explanation"]
-        assert expl["status"] == "unavailable"
-        assert expl["causal_interpretation"] is False
-        assert set(expl["answers"].keys()) == UNIFIED_Q_KEYS
-        assert expl["specification_status"]["t33_completion_status"] == "DONE_WITH_SUPPLEMENTARY_Q6"
-        assert "NOT VERIFIED" not in expl["answers"]["q6_reliability_and_limitations"]
+        assert "explanation" not in fc
+        assert "explanation" not in fc["component_status"]
 
     hist_resp = client.get("/api/v1/forecasts/history", params={"product_id": "gasoline_e5_ron92_ii"})
     assert hist_resp.status_code == 200
