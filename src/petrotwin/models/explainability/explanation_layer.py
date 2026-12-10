@@ -106,23 +106,89 @@ def build_automated_explanation(
         fx_top = top_feature_by_group.get("exchange_rate", ("usd_vnd_rate", 0.0))
         hist_top = top_feature_by_group.get("domestic_price_history", ("price_value_lag_1", 0.0))
 
+        brent_features = sorted(
+            {
+                str(r.feature_name)
+                for r in feature_rows.itertuples(index=False)
+                if str(r.feature_group) in {"brent", "combined_market"}
+            }
+        )
+        fx_features = sorted(
+            {
+                str(r.feature_name)
+                for r in feature_rows.itertuples(index=False)
+                if str(r.feature_group) == "exchange_rate"
+            }
+        )
+        hist_features = sorted(
+            {
+                str(r.feature_name)
+                for r in feature_rows.itertuples(index=False)
+                if str(r.feature_group) == "domestic_price_history"
+            }
+        )
+
+        def _dir_vi(val: float) -> str:
+            if val > 0:
+                return "tăng"
+            if val < 0:
+                return "giảm"
+            return "trung tính"
+
+        brent_input_val = ctx.get("brent_usd_per_barrel")
+        brent_obs_date = ctx.get("brent_observation_date")
+        brent_input_note = (
+            f" (đầu vào Brent = {float(brent_input_val):.2f} USD/thùng"
+            f"{f', ngày {brent_obs_date}' if brent_obs_date else ''})"
+            if brent_input_val is not None
+            else ""
+        )
+        brent_feat_note = (
+            f" Các feature sử dụng: {', '.join(brent_features[:4])}."
+            if brent_features
+            else ""
+        )
+
+        fx_input_val = ctx.get("usd_vnd_rate")
+        fx_obs_date = ctx.get("fx_observation_date")
+        fx_input_note = (
+            f" (tỷ giá đầu vào = {float(fx_input_val):,.0f} VND/USD"
+            f"{f', ngày {fx_obs_date}' if fx_obs_date else ''})"
+            if fx_input_val is not None
+            else ""
+        )
+        fx_feat_note = (
+            f" Các feature tỷ giá liên quan: {', '.join(fx_features[:4])}."
+            if fx_features
+            else ""
+        )
+
+        hist_feat_note = (
+            f" Các feature lịch sử giá (lag/rolling/chu kỳ trước): {', '.join(hist_features[:4])}."
+            if hist_features
+            else ""
+        )
+
         contributions_vnd: dict[str, float] = {
             "brent_and_combined": brent_total,
             "exchange_rate": fx_total,
             "domestic_price_history": hist_total,
         }
         q1_answer = (
-            f"Nhóm đặc trưng Brent (và Brent quy đổi VND) gắn liền với mức đóng góp mô hình "
-            f"{brent_total:+.2f} {unit_vi} (biến nổi bật: {brent_top[0]} = {brent_top[1]:+.2f} {unit_vi}). "
-            "Lưu ý: SHAP phản ánh đóng góp dự báo trong mô hình, không chứng minh quan hệ nhân quả."
+            f"Nhóm đặc trưng Brent (và Brent quy đổi VND){brent_input_note} đóng góp theo hướng "
+            f"{_dir_vi(brent_total)} {brent_total:+.2f} {unit_vi} "
+            f"(biến nổi bật: {brent_top[0]} = {brent_top[1]:+.2f} {unit_vi}).{brent_feat_note} "
+            "Lưu ý: đây là đóng góp trong mô hình, không phải quan hệ nhân quả."
         )
         q2_answer = (
-            f"Nhóm tỷ giá USD/VND gắn liền với mức đóng góp mô hình {fx_total:+.2f} {unit_vi} "
-            f"(biến nổi bật: {fx_top[0]} = {fx_top[1]:+.2f} {unit_vi})."
+            f"Nhóm tỷ giá USD/VND{fx_input_note} đóng góp theo hướng "
+            f"{_dir_vi(fx_total)} {fx_total:+.2f} {unit_vi} "
+            f"(biến nổi bật: {fx_top[0]} = {fx_top[1]:+.2f} {unit_vi}).{fx_feat_note}"
         )
         q3_answer = (
-            f"Nhóm lịch sử giá bán lẻ (lag/rolling) gắn liền với mức đóng góp mô hình {hist_total:+.2f} {unit_vi} "
-            f"(biến nổi bật: {hist_top[0]} = {hist_top[1]:+.2f} {unit_vi})."
+            f"Nhóm lịch sử giá bán lẻ nội địa (lag/rolling/chu kỳ điều hành trước) đóng góp theo hướng "
+            f"{_dir_vi(hist_total)} {hist_total:+.2f} {unit_vi} "
+            f"(biến nổi bật: {hist_top[0]} = {hist_top[1]:+.2f} {unit_vi}).{hist_feat_note}"
         )
     else:
         reason_text = (
@@ -146,16 +212,28 @@ def build_automated_explanation(
 
     if bog_row is not None and pd.notna(bog_row.get("p_spend")):
         p_spend = float(bog_row["p_spend"])
+        p_no_spend = float(ctx.get("p_no_spend", round(1.0 - p_spend, 6)))
+        bog_threshold = float(ctx.get("bog_threshold", 0.5))
+        bog_label = str(ctx.get("bog_predicted_label") or ("SPEND" if p_spend >= bog_threshold else "NO_SPEND"))
+        bog_band = str(ctx.get("bog_confidence_band") or "low")
+        bog_cal_verified = bool(ctx.get("calibration_verified", False))
+        cal_text = (
+            "calibration đã được kiểm chứng độc lập"
+            if bog_cal_verified
+            else "trạng thái provisional do validation 2024–2025 không có mẫu SPEND và calibration chưa được kiểm chứng độc lập"
+        )
         bog_answer = (
-            f"Mô hình phân loại BOG ước lượng xác suất chi quỹ P(SPEND) = {p_spend * 100:.1f}% "
-            "(lưu ý: mô hình BOG hiện ở trạng thái provisional do validation 2024–2025 không có mẫu SPEND "
-            "và calibration chưa được kiểm chứng độc lập; không khẳng định quyết định điều hành của Liên Bộ)."
+            f"Mô hình phân loại BOG ước lượng P(SPEND) = {p_spend * 100:.1f}%, "
+            f"P(NO_SPEND) = {p_no_spend * 100:.1f}% (ngưỡng = {bog_threshold:.2f}, "
+            f"nhãn dự đoán = {bog_label}, mức độ tin cậy = {bog_band}; {cal_text}; "
+            "không khẳng định quyết định điều hành của cơ quan quản lý)."
         )
     else:
         p_spend = None
         bog_answer = (
             "Không có bản ghi xác suất BOG đi kèm cho kỳ dự báo này "
-            "(lưu ý: BOG không phải biến đầu vào trực tiếp trong mô hình giá XGBoost)."
+            "(lưu ý: thiếu dữ liệu BOG hoặc thành phần BOG không khả dụng; "
+            "không khẳng định quyết định điều hành của cơ quan quản lý)."
         )
 
     scen_avail = (
@@ -259,8 +337,8 @@ def build_automated_explanation(
         )
     q6_parts.append(stability_note)
     q6_parts.append(
-        "Giới hạn: SHAP chỉ phản ánh mức đóng góp đặc trưng trong mô hình (không phải quan hệ nhân quả), "
-        "và tóm tắt này không phải khoảng tin cậy hay độ bất định thống kê đã hiệu chuẩn."
+        "SHAP mô tả mức đóng góp của feature trong mô hình, không chứng minh quan hệ nhân quả "
+        "và không phải khoảng tin cậy thống kê đã hiệu chuẩn."
     )
     q6_answer = " ".join(q6_parts)
 

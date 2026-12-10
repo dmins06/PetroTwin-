@@ -94,6 +94,28 @@ class BogProbabilityResult(BaseModel):
     provisional_note: str
 
 
+class ShapFeatureContribution(BaseModel):
+    feature_name: str
+    feature_group: str
+    shap_value: float
+    abs_shap_value: float
+    direction: str
+
+
+class ExplanationPayload(BaseModel):
+    status: Literal["available", "unavailable"]
+    unavailable_reason: str | None = None
+    explainer_model: str | None = None
+    base_value: float | None = None
+    y_pred_explained: float | None = None
+    top_driver: str | None = None
+    contributions_vnd: dict[str, float] = Field(default_factory=dict)
+    top_features: list[ShapFeatureContribution] = Field(default_factory=list)
+    specification_status: dict[str, Any] = Field(default_factory=dict)
+    answers: dict[str, str] = Field(default_factory=dict)
+    causal_interpretation: bool = False
+
+
 class ProductForecastItem(BaseModel):
     forecast_id: str
     product_id: str
@@ -107,6 +129,7 @@ class ProductForecastItem(BaseModel):
     scenario_no_bog: ScenarioNoBog
     scenario_with_bog: ScenarioWithBog
     bog_probability: BogProbabilityResult
+    explanation: ExplanationPayload
 
 
 class ForecastResponse(BaseModel):

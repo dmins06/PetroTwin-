@@ -17,6 +17,10 @@ import pandas as pd
 import yaml
 
 from petrotwin.db.tidb import SQLAlchemyError, TiDBForecastLogStore, create_forecast_log_store
+from petrotwin.models.explainability.explanation_layer import (
+    build_automated_explanation,
+    compute_fold_rank_stability,
+)
 from petrotwin.models.packaging.inference import PackageInference
 from petrotwin.models.packaging.loader import LoadedModelPackage, load_model_package
 from petrotwin.models.packaging.verification import build_synthetic_bog_features
@@ -141,6 +145,8 @@ class PetroTwinForecastService:
         self.inference: PackageInference | None = None
         self._pkg_config: dict[str, Any] | None = None
         self._dev_history: pd.DataFrame | None = None
+        self._fold_stability_cache: dict[str, Any] | None = None
+        self._fold_stability_loaded: bool = False
         self._load_error: str | None = None
         self._active_artifact_uri: str | None = None
         self._rollback_info: dict[str, Any] | None = None
@@ -758,6 +764,19 @@ class PetroTwinForecastService:
             },
         }
 
+    def _load_fold_stability(self) -> dict[str, Any] | None:
+        if not self._fold_stability_loaded:
+            self._fold_stability_loaded = True
+            stability_path = self.repo_root / "reports" / "t33" / "importance_per_fold.csv"
+            if stability_path.is_file():
+                try:
+                    df = pd.read_csv(stability_path)
+                    self._fold_stability_cache = compute_fold_rank_stability(df)
+                except (OSError, ValueError, KeyError) as exc:
+                    logger.warning("Unable to load fold rank stability (%s)", type(exc).__name__)
+                    self._fold_stability_cache = None
+        return self._fold_stability_cache
+
     def _default_target_timestamp(self) -> str:
         # Next Thursday 15:00+07:00 from the latest development date or current date
         tz_vn = timezone(timedelta(hours=7))
@@ -878,6 +897,27 @@ class PetroTwinForecastService:
             bog_scen_error = str(exc)
             logger.warning("BOG scenario component unavailable: %s", bog_scen_error)
 
+        # 4. Isolated, model-honest XAI (TreeSHAP for XGBoost only; never cross-model for SARIMAX)
+        freshness_report: dict[str, Any] = {}
+        try:
+            freshness_report = self.get_freshness()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Freshness lookup skipped for explanation (%s)", type(exc).__name__)
+
+        fold_stability = self._load_fold_stability()
+        shap_local_df: pd.DataFrame | None = None
+        shap_feature_df: pd.DataFrame | None = None
+        shap_error: str | None = None
+        try:
+            shap_local_df, shap_feature_df = self.inference.explain_price(
+                prepared_event,
+                role=model_role,
+                enforce_final_test_lock=False,
+            )
+        except Exception as exc:  # noqa: BLE001
+            shap_error = str(exc) or f"{type(exc).__name__} during explanation."
+            logger.warning("XAI explanation unavailable for role=%s (%s)", model_role, type(exc).__name__)
+
         batch_id = f"batch-{uuid.uuid4().hex[:12]}"
         forecasted_at_utc = datetime.now(UTC).isoformat()
         dataset_run_id = self._resolve_dataset_run_id() or "unknown"
@@ -982,10 +1022,170 @@ class PetroTwinForecastService:
                 else None
             )
 
+            # Build isolated Q1-Q6 explanation payload for this product (never fails price forecast)
+            prod_local_row: pd.Series | None = None
+            prod_feat_df: pd.DataFrame | None = None
+            if shap_local_df is not None and not shap_local_df.empty:
+                matched_local = shap_local_df[shap_local_df["product_id"] == pid]
+                if not matched_local.empty:
+                    prod_local_row = matched_local.iloc[0]
+            if shap_feature_df is not None and not shap_feature_df.empty:
+                matched_feats = shap_feature_df[shap_feature_df["product_id"] == pid]
+                if not matched_feats.empty:
+                    prod_feat_df = matched_feats
+
+            shap_ok_for_prod = (
+                shap_error is None
+                and prod_local_row is not None
+                and prod_feat_df is not None
+                and not prod_feat_df.empty
+                and bool(prod_local_row.get("shap_available", True))
+            )
+            prod_shap_reason: str | None = None
+            if not shap_ok_for_prod:
+                if shap_error is not None:
+                    prod_shap_reason = shap_error
+                elif prod_local_row is not None and prod_local_row.get("fallback_reason"):
+                    prod_shap_reason = str(prod_local_row["fallback_reason"])
+                else:
+                    prod_shap_reason = (
+                        f"Local attribution is unavailable for model '{model_version}' (role='{model_role}')."
+                    )
+
+            expl_local_series = pd.Series(
+                {
+                    "product_id": pid,
+                    "effective_at_local": str(p_row["effective_at_local"]),
+                    "unit_code": unit_code,
+                    "y_pred": no_bog_price,
+                    "base_value": (
+                        float(prod_local_row["base_value"])
+                        if shap_ok_for_prod
+                        and prod_local_row is not None
+                        and pd.notna(prod_local_row.get("base_value"))
+                        else np.nan
+                    ),
+                }
+            )
+            expl_bog_series = (
+                pd.Series({"p_spend": p_spend}) if p_spend is not None else None
+            )
+            expl_scen_series = (
+                pd.Series(
+                    {
+                        "no_bog_price": no_bog_price,
+                        "with_bog_price": with_bog_price,
+                        "scenario_delta": scen_delta,
+                        "assumed_bog_amount": assumed_bog,
+                    }
+                )
+                if with_bog_available and with_bog_price is not None
+                else None
+            )
+
+            try:
+                raw_expl = build_automated_explanation(
+                    local_row=expl_local_series,
+                    feature_rows=prod_feat_df if shap_ok_for_prod else None,
+                    bog_row=expl_bog_series,
+                    scenario_row=expl_scen_series,
+                    stability=fold_stability,
+                    reliability_context={
+                        "used_fallback": bool(used_fallback),
+                        "fallback_reason": fallback_reason,
+                        "data_freshness": freshness_report,
+                        "brent_usd_per_barrel": float(brent_val),
+                        "brent_observation_date": str(brent_date),
+                        "usd_vnd_rate": float(fx_val),
+                        "fx_observation_date": str(fx_date),
+                        "shap_available": shap_ok_for_prod,
+                        "shap_unavailable_reason": prod_shap_reason,
+                        "scenario_with_bog_available": with_bog_available,
+                        "calibration_verified": False,
+                        "bog_threshold": threshold,
+                        "bog_predicted_label": pred_label,
+                        "bog_confidence_band": _confidence_band(p_spend),
+                        "p_no_spend": p_no_spend,
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001
+                shap_ok_for_prod = False
+                prod_shap_reason = f"Explanation assembly error ({type(exc).__name__})."
+                logger.warning("Explanation assembly failed for %s (%s)", pid, type(exc).__name__)
+                raw_expl = build_automated_explanation(
+                    local_row=pd.Series(
+                        {
+                            "product_id": pid,
+                            "effective_at_local": str(p_row["effective_at_local"]),
+                            "unit_code": unit_code,
+                            "y_pred": no_bog_price,
+                            "base_value": np.nan,
+                        }
+                    ),
+                    feature_rows=None,
+                    bog_row=expl_bog_series,
+                    scenario_row=expl_scen_series,
+                    stability=fold_stability,
+                    reliability_context={
+                        "used_fallback": bool(used_fallback),
+                        "fallback_reason": fallback_reason,
+                        "data_freshness": freshness_report,
+                        "shap_available": False,
+                        "shap_unavailable_reason": prod_shap_reason,
+                        "scenario_with_bog_available": with_bog_available,
+                        "calibration_verified": False,
+                    },
+                )
+
+            top_features_list: list[dict[str, Any]] = []
+            top_driver: str | None = None
+            if shap_ok_for_prod and prod_feat_df is not None and not prod_feat_df.empty:
+                ordered_feats = prod_feat_df.reindex(
+                    prod_feat_df["shap_value"].abs().sort_values(ascending=False).index
+                )
+                for f_row in ordered_feats.head(10).itertuples(index=False):
+                    sv = round(float(f_row.shap_value), 4)
+                    top_features_list.append(
+                        {
+                            "feature_name": str(f_row.feature_name),
+                            "feature_group": str(f_row.feature_group),
+                            "shap_value": sv,
+                            "abs_shap_value": round(abs(sv), 4),
+                            "direction": "up" if sv > 0 else ("down" if sv < 0 else "neutral"),
+                        }
+                    )
+                if top_features_list:
+                    top_driver = top_features_list[0]["feature_name"]
+
+            explanation_payload: dict[str, Any] = {
+                "status": "available" if shap_ok_for_prod else "unavailable",
+                "unavailable_reason": None if shap_ok_for_prod else prod_shap_reason,
+                "explainer_model": model_version if shap_ok_for_prod else None,
+                "base_value": (
+                    round(float(raw_expl["base_value"]), 4)
+                    if shap_ok_for_prod and raw_expl.get("base_value") is not None
+                    else None
+                ),
+                "y_pred_explained": (
+                    round(float(prod_local_row["y_pred"]), 4)
+                    if shap_ok_for_prod
+                    and prod_local_row is not None
+                    and pd.notna(prod_local_row.get("y_pred"))
+                    else None
+                ),
+                "top_driver": top_driver,
+                "contributions_vnd": dict(raw_expl.get("contributions_vnd") or {}) if shap_ok_for_prod else {},
+                "top_features": top_features_list,
+                "specification_status": dict(raw_expl.get("specification_status") or {}),
+                "answers": dict(raw_expl.get("answers") or {}),
+                "causal_interpretation": False,
+            }
+
             component_status = {
                 "price": "available",
                 "bog_probability": "available" if p_spend is not None else "unavailable",
                 "bog_scenario": "available" if with_bog_available else "unavailable",
+                "explanation": "available" if shap_ok_for_prod else "unavailable",
             }
 
             latest_dom_meta = latest_prices.get(pid, {})
@@ -1016,7 +1216,7 @@ class PetroTwinForecastService:
                 "scenario_delta": scen_delta,
                 "bog_probability": p_spend,
                 "bog_predicted_label": pred_label,
-                "explanation": None,
+                "explanation": explanation_payload,
             }
             if "execution_duration_ms" in record_create_params:
                 create_kwargs["execution_duration_ms"] = execution_duration_ms
@@ -1098,6 +1298,7 @@ class PetroTwinForecastService:
                         "calibration_verified": False,
                         "provisional_note": bog_note,
                     },
+                    "explanation": explanation_payload,
                 }
             )
 
@@ -1250,6 +1451,65 @@ class PetroTwinForecastService:
             p_no_spend = round(1.0 - float(p_spend), 6) if p_spend is not None else None
             unit_code = str(row.get("unit_code") or PRODUCT_UNITS.get(str(row["product_id"]), "VND/liter"))
 
+            persisted_expl = row.get("explanation")
+            if isinstance(persisted_expl, str) and persisted_expl.strip():
+                try:
+                    persisted_expl = json.loads(persisted_expl)
+                except json.JSONDecodeError:
+                    persisted_expl = None
+            if not isinstance(persisted_expl, dict) or "answers" not in persisted_expl:
+                fallback_expl = build_automated_explanation(
+                    local_row=pd.Series(
+                        {
+                            "product_id": str(row["product_id"]),
+                            "effective_at_local": str(row.get("target_effective_at_local") or ""),
+                            "unit_code": unit_code,
+                            "y_pred": float(row["scenario_no_bog"]),
+                            "base_value": np.nan,
+                        }
+                    ),
+                    feature_rows=None,
+                    bog_row=pd.Series({"p_spend": float(p_spend)}) if p_spend is not None else None,
+                    scenario_row=(
+                        pd.Series(
+                            {
+                                "no_bog_price": float(row["scenario_no_bog"]),
+                                "with_bog_price": float(with_bog_raw),
+                                "scenario_delta": float(row.get("scenario_delta") or 0.0),
+                                "assumed_bog_amount": float(row.get("assumed_bog_amount") or 0.0),
+                            }
+                        )
+                        if with_bog_available
+                        else None
+                    ),
+                    stability=self._load_fold_stability(),
+                    reliability_context={
+                        "used_fallback": False,
+                        "shap_available": False,
+                        "shap_unavailable_reason": "Attribution was not persisted for this historical record.",
+                        "scenario_with_bog_available": bool(with_bog_available),
+                        "calibration_verified": False,
+                        "bog_threshold": 0.5,
+                        "bog_predicted_label": row.get("bog_predicted_label"),
+                        "bog_confidence_band": _confidence_band(float(p_spend) if p_spend is not None else None),
+                        "p_no_spend": p_no_spend,
+                    },
+                )
+                persisted_expl = {
+                    "status": "unavailable",
+                    "unavailable_reason": "Attribution was not persisted for this historical record.",
+                    "explainer_model": None,
+                    "base_value": None,
+                    "y_pred_explained": None,
+                    "top_driver": None,
+                    "contributions_vnd": {},
+                    "top_features": [],
+                    "specification_status": dict(fallback_expl.get("specification_status") or {}),
+                    "answers": dict(fallback_expl.get("answers") or {}),
+                    "causal_interpretation": False,
+                }
+            expl_status = "available" if persisted_expl.get("status") == "available" else "unavailable"
+
             items.append(
                 {
                     "forecast_id": str(row["forecast_id"]),
@@ -1274,6 +1534,7 @@ class PetroTwinForecastService:
                         "price": "available",
                         "bog_probability": "available" if p_spend is not None else "unavailable",
                         "bog_scenario": "available" if with_bog_available else "unavailable",
+                        "explanation": expl_status,
                     },
                     "scenario_no_bog": {
                         "predicted_price": float(row["scenario_no_bog"]),
@@ -1313,6 +1574,7 @@ class PetroTwinForecastService:
                             "and probability calibration is not independently verified."
                         ),
                     },
+                    "explanation": persisted_expl,
                 }
             )
 

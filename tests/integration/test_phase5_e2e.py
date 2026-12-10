@@ -196,8 +196,10 @@ def test_e2e_unified_forecast_four_target_products_and_api_contract(
         assert fc["horizon"] == 1
         assert fc["scenario_no_bog"]["predicted_price"] > 0
         assert fc["component_status"]["price"] == "available"
-        assert "explanation" not in fc
-        assert "explanation" not in fc["component_status"]
+        assert fc["component_status"]["explanation"] in {"available", "unavailable"}
+        assert "explanation" in fc
+        assert fc["explanation"]["causal_interpretation"] is False
+        assert len(fc["explanation"]["answers"]) == 6
 
     hist_resp = client.get("/api/v1/forecasts/history", params={"product_id": "gasoline_e5_ron92_ii"})
     assert hist_resp.status_code == 200

@@ -181,7 +181,8 @@ def test_explanation_layer_q1_to_q6_normal_fallback_stale_and_no_shap() -> None:
     assert "Brent trễ 9.5 ngày" in q6_fb
     assert "USD/VND trễ 8.0 ngày" in q6_fb
     assert "không khả dụng" in q6_fb
-    assert "không phải quan hệ nhân quả" in q6_fb
+    assert "không chứng minh quan hệ nhân quả" in q6_fb
+    assert "không phải khoảng tin cậy thống kê đã hiệu chuẩn" in q6_fb
 
     # (c) SHAP unavailable (2026 lock) -> zero fabricated SHAP values, Q4-Q6 still grounded
     no_shap = build_automated_explanation(
@@ -336,8 +337,9 @@ def test_forecast_2026_preserves_timestamps_without_xai_payload(
     assert fc["horizon"] == 1
     assert "2026-01-08" in fc["target_effective_at_local"]
     assert fc["component_status"]["price"] == "available"
-    assert "explanation" not in fc
-    assert "explanation" not in fc["component_status"]
+    assert fc["component_status"]["explanation"] in {"available", "unavailable"}
+    assert set(fc["explanation"]["answers"].keys()) == UNIFIED_Q_KEYS
+    assert fc["explanation"]["causal_interpretation"] is False
     assert fc["scenario_no_bog"]["predicted_price"] > 0
 
 
@@ -380,7 +382,7 @@ def test_forecast_isolates_bog_component_failures(
     assert fc["scenario_no_bog"]["predicted_price"] > 0
     assert fc["component_status"]["price"] == "available"
     assert fc["component_status"][expected_component] == "unavailable"
-    assert "explanation" not in fc
+    assert set(fc["explanation"]["answers"].keys()) == UNIFIED_Q_KEYS
 
 
 def test_forecast_default_four_target_products(
@@ -418,4 +420,5 @@ def test_forecast_default_four_target_products(
     for fc in body["forecasts"]:
         assert fc["horizon"] == 1
         assert fc["scenario_no_bog"]["predicted_price"] > 0
-        assert "explanation" not in fc
+        assert set(fc["explanation"]["answers"].keys()) == UNIFIED_Q_KEYS
+        assert fc["explanation"]["causal_interpretation"] is False

@@ -163,8 +163,8 @@ describe("MarketTerminalView & helpers", () => {
       currency: "VND",
       package_id: "petrotwin-m4-v1",
       package_version: "1.0.0",
-      model_role: "primary",
-      model_version: "sarimax-t31-tuned-v1",
+      model_role: "backup",
+      model_version: "xgboost-t31-tuned-v1",
       dataset_run_id: "run-1",
       disclaimer: "",
       forecasts: [
@@ -177,12 +177,12 @@ describe("MarketTerminalView & helpers", () => {
           latest_domestic_price: 18390,
           used_fallback: false,
           fallback_reason: null,
-          component_status: { price: "available" },
+          component_status: { price: "available", explanation: "available" },
           scenario_no_bog: {
             predicted_price: 18650,
             unit_code: "VND/liter",
-            model_version: "sarimax-t31-tuned-v1",
-            model_role: "primary",
+            model_version: "xgboost-t31-tuned-v1",
+            model_role: "backup",
           },
           scenario_with_bog: {
             available: false,
@@ -190,7 +190,7 @@ describe("MarketTerminalView & helpers", () => {
             assumed_bog_amount: null,
             scenario_delta: null,
             unit_code: "VND/liter",
-            assumption_note: "",
+            assumption_note: "With-BOG scenario not activated for NO_SPEND.",
           },
           bog_probability: {
             p_spend: 0,
@@ -199,7 +199,53 @@ describe("MarketTerminalView & helpers", () => {
             predicted_label: "NO_SPEND",
             confidence_band: "low",
             calibration_verified: false,
-            provisional_note: "",
+            provisional_note: "Provisional",
+          },
+          explanation: {
+            status: "available",
+            unavailable_reason: null,
+            explainer_model: "xgboost-t31-tuned-v1",
+            base_value: 18400,
+            y_pred_explained: 18650,
+            top_driver: "brent_usd_per_barrel_lag_1",
+            contributions_vnd: {
+              brent_and_combined: 190,
+              exchange_rate: -30,
+              domestic_price_history: 90,
+            },
+            top_features: [
+              {
+                feature_name: "brent_usd_per_barrel_lag_1",
+                feature_group: "brent",
+                shap_value: 190,
+                abs_shap_value: 190,
+                direction: "up",
+              },
+              {
+                feature_name: "usd_vnd_rate",
+                feature_group: "exchange_rate",
+                shap_value: -30,
+                abs_shap_value: 30,
+                direction: "down",
+              },
+              {
+                feature_name: "price_value_lag_1",
+                feature_group: "domestic_price_history",
+                shap_value: 90,
+                abs_shap_value: 90,
+                direction: "up",
+              },
+            ],
+            specification_status: { verified_count: 6 },
+            answers: {
+              q1_brent_impact: "Brent",
+              q2_usd_vnd_impact: "FX",
+              q3_historical_price_impact: "History",
+              q4_bog_usage_reason: "BOG",
+              q5_scenario_difference: "Scenario",
+              q6_reliability_and_limitations: "Reliability",
+            },
+            causal_interpretation: false,
           },
         },
       ],
@@ -221,6 +267,19 @@ describe("MarketTerminalView & helpers", () => {
     );
 
     expect(html).not.toContain("RUN FORECAST");
+    expect(html).toContain("Vì sao dự báo thay đổi?");
+    expect(html).toContain("Tóm tắt dự báo");
+    expect(html).toContain("Động lực thị trường");
+    expect(html).toContain("Xu hướng giá và kịch bản");
+    expect(html).toContain("Độ tin cậy và giới hạn");
+    expect(html).toContain("brent_usd_per_barrel_lag_1");
+    expect(html).toContain(
+      "SHAP mô tả mức đóng góp của feature trong mô hình, không chứng minh quan hệ nhân quả"
+    );
+    // Must NEVER expose raw technical Q1-Q6 labels to users
+    for (const rawQ of ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "q1_brent_impact", "q6_reliability_and_limitations"]) {
+      expect(html).not.toContain(rawQ);
+    }
     expect(html).toContain("Brent Crude Oil");
     expect(html).toContain("USD / VND");
     expect(html).toContain("Giá thực tế");
