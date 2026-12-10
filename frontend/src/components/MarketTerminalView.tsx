@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { validateGasolineForecastOrdering } from "@/lib/chartViewport";
 import { formatDelta, formatPct, formatShortTime, formatVnd } from "@/lib/format";
 import { getProductLabel, type Locale, type ThemeMode } from "@/lib/i18n";
 import {
@@ -119,11 +120,25 @@ export function MarketTerminalView({
       ? (priceDiff / latestActualValue) * 100
       : null;
 
+  const orderingCheck = useMemo(
+    () => validateGasolineForecastOrdering(forecastBatch?.forecasts),
+    [forecastBatch]
+  );
+
   return (
     <section
       aria-label={locale === "en" ? "Market Trading Terminal" : "Bảng điều khiển Thị trường"}
-      className="space-y-4"
+      className="w-full space-y-5"
     >
+      {/* Explicit E5 < E10 Ordering Violation Error (never silently mutates numbers) */}
+      {!orderingCheck.valid && orderingCheck.errorMessage && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-xs font-medium text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300"
+        >
+          {orderingCheck.errorMessage}
+        </div>
+      )}
       {/* 6 Balanced Market KPI Cards */}
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
         {/* 1. Brent Crude Oil */}
@@ -267,7 +282,7 @@ export function MarketTerminalView({
         </div>
       </div>
 
-      {/* Primary Centerpiece: Tall Dual-Line Price & Forecast History Chart */}
+      {/* Primary Centerpiece: Full-Width Fuel Price & Forecast History Chart */}
       <PriceChart
         official={official}
         forecasts={forecasts}
@@ -281,7 +296,15 @@ export function MarketTerminalView({
         tall
       />
 
-      {/* Professional Model Explanation directly below the Market Chart (Zero raw Q1-Q6 labels) */}
+      {/* Full-Width Vertically Stacked Market Charts (Brent Crude Oil & USD/VND) */}
+      <MarketCharts
+        official={official}
+        forecasts={forecasts}
+        locale={locale}
+        theme={theme}
+      />
+
+      {/* Professional Model Explanation directly below the Market Charts group (Zero raw Q1-Q6 labels) */}
       <ForecastExplanationPanel
         productId={selectedProduct}
         unitCode={unitCode}
@@ -488,9 +511,6 @@ export function MarketTerminalView({
           </table>
         </div>
       )}
-
-      {/* Macro Input Series (Brent Crude & USD/VND Historical Context) */}
-      <MarketCharts official={official} forecasts={forecasts} />
     </section>
   );
 }

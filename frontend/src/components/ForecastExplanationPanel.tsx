@@ -147,7 +147,7 @@ export function ForecastExplanationPanel({
     <section
       id="market-forecast-explanation"
       aria-label={locale === "en" ? "Why did the forecast change?" : "Vì sao dự báo thay đổi?"}
-      className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319] sm:p-5"
+      className="scroll-mt-20 rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319] sm:p-5"
     >
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-[#1E232D]">
