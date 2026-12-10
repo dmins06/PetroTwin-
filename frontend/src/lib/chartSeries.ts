@@ -1,8 +1,9 @@
+import type { TimeRangePreset } from "./chartViewport";
 import type { Locale } from "./i18n";
 import type { LoggedForecastRow, OfficialPricePoint, ProductForecastItem } from "./types";
 
 export type ChartSeriesKey = "actual" | "forecast";
-export type ChartRangeKey = "7d" | "30d" | "90d" | "all";
+export type ChartRangeKey = TimeRangePreset | "7d" | "30d" | "90d" | "all";
 
 export interface ChartPoint {
   tsMs: number;
@@ -37,10 +38,14 @@ export interface ChartSeriesBundle {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_SEGMENT_GAP_MS = 90 * DAY_MS;
 
-const RANGE_DAYS: Record<Exclude<ChartRangeKey, "all">, number> = {
+const RANGE_DAYS: Record<Exclude<ChartRangeKey, "all" | "ALL">, number> = {
   "7d": 7,
   "30d": 30,
   "90d": 90,
+  "1M": 30,
+  "3M": 90,
+  "6M": 180,
+  "1Y": 365,
 };
 
 export function formatChartDateTime(tsStr: string, locale: Locale): string {
@@ -252,10 +257,10 @@ export function buildDualPriceSeries(params: {
     }
   }
 
-  // Apply calendar time-window filter (7d, 30d, 90d, or all) anchored at latest observation/forecast
+  // Apply calendar time-window filter (1M, 3M, 6M, 1Y, 7d, 30d, 90d, or ALL/all)
   let rawActual = allRawActual;
   let rawForecast = allRawForecast;
-  if (range !== "all") {
+  if (range !== "all" && range !== "ALL") {
     const allTimestamps = [
       ...allRawActual.map((p) => p.tsMs),
       ...allRawForecast.map((p) => p.tsMs),
@@ -264,7 +269,6 @@ export function buildDualPriceSeries(params: {
     const cutoffMs = anchorMs - RANGE_DAYS[range] * DAY_MS;
     const filteredA = allRawActual.filter((p) => p.tsMs >= cutoffMs);
     const filteredF = allRawForecast.filter((p) => p.tsMs >= cutoffMs);
-    // Keep at least the latest actual point as anchor if a tight 7d window has no official adjustment
     rawActual =
       filteredA.length > 0
         ? filteredA

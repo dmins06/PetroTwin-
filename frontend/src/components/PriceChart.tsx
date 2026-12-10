@@ -1,13 +1,21 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildDualPriceSeries,
   formatChartAxisDate,
   type ChartPoint,
-  type ChartRangeKey,
   type ChartSeriesKey,
 } from "@/lib/chartSeries";
+import {
+  computePresetViewport,
+  DAY_MS,
+  panViewport,
+  TIME_RANGE_PRESETS,
+  type TimeRangePreset,
+  type ViewportWindow,
+  zoomViewport,
+} from "@/lib/chartViewport";
 import { UI_TEXT, type Locale, type ThemeMode } from "@/lib/i18n";
 import type { LoggedForecastRow, OfficialPricePoint, ProductForecastItem } from "@/lib/types";
 import { EmptyPanel } from "./StatePanels";
@@ -23,6 +31,7 @@ interface PriceChartProps {
   locale?: Locale;
   theme?: ThemeMode;
   tall?: boolean;
+  loadingMore?: boolean;
 }
 
 export function PriceChart({
@@ -36,17 +45,26 @@ export function PriceChart({
   locale = "vi",
   theme = "dark",
   tall = false,
+  loadingMore = false,
 }: PriceChartProps) {
   const t = UI_TEXT[locale];
   const isDark = theme === "dark";
   const numberLocale = locale === "en" ? "en-US" : "vi-VN";
 
-  const [range, setRange] = useState<ChartRangeKey>("all");
+  const [preset, setPreset] = useState<TimeRangePreset>("ALL");
+  const [viewport, setViewport] = useState<ViewportWindow | null>(null);
   const [visibleSeries, setVisibleSeries] = useState<Record<ChartSeriesKey, boolean>>({
     actual: true,
     forecast: true,
   });
   const [hovered, setHovered] = useState<ChartPoint | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragStartXRef = useRef<number | null>(null);
+  const dragViewportRef = useRef<ViewportWindow | null>(null);
+  const pinchDistRef = useRef<number | null>(null);
+  const pinchViewportRef = useRef<ViewportWindow | null>(null);
 
   const seriesStyles: Record<
     ChartSeriesKey,
@@ -66,6 +84,7 @@ export function PriceChart({
   };
   const latestMarkerColor = isDark ? "#60A5FA" : "#0369A1";
 
+  // Always build the full continuous series so horizontal pan & zoom can explore ALL history
   const chartData = useMemo(
     () =>
       buildDualPriceSeries({
@@ -74,38 +93,57 @@ export function PriceChart({
         liveForecast,
         liveForecastedAtUtc,
         productId,
-        range,
+        range: "ALL",
         locale,
       }),
-    [official, forecasts, liveForecast, liveForecastedAtUtc, productId, range, locale]
+    [official, forecasts, liveForecast, liveForecastedAtUtc, productId, locale]
   );
+
+  const allSeriesPoints = useMemo(
+    () => [...chartData.actual.points, ...chartData.forecast.points],
+    [chartData]
+  );
+  const fullMinTs =
+    allSeriesPoints.length > 0 ? Math.min(...allSeriesPoints.map((p) => p.tsMs)) : 0;
+  const fullMaxTs =
+    allSeriesPoints.length > 0 ? Math.max(...allSeriesPoints.map((p) => p.tsMs)) : DAY_MS;
+
+  useEffect(() => {
+    if (allSeriesPoints.length === 0) {
+      setViewport(null);
+      return;
+    }
+    setViewport(computePresetViewport(fullMinTs, fullMaxTs, preset));
+  }, [fullMinTs, fullMaxTs, preset, productId, allSeriesPoints.length]);
 
   const toggleSeries = (key: ChartSeriesKey) => {
     setVisibleSeries((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const resetChart = () => {
-    setRange("all");
+    setPreset("ALL");
+    setViewport(computePresetViewport(fullMinTs, fullMaxTs, "ALL"));
     setVisibleSeries({ actual: true, forecast: true });
     setHovered(null);
   };
 
-  const allPointsCount = chartData.actual.points.length + chartData.forecast.points.length;
-  if (allPointsCount === 0) {
+  if (allSeriesPoints.length === 0) {
     return <EmptyPanel message={t.chart.emptyChart} />;
   }
+
+  const activeWindow: ViewportWindow =
+    viewport ?? computePresetViewport(fullMinTs, fullMaxTs, "ALL");
+  const winMinTs = activeWindow.startMs;
+  const winMaxTs = Math.max(activeWindow.endMs, winMinTs + DAY_MS);
+  const winSpan = winMaxTs - winMinTs;
 
   const visiblePoints = [
     ...(visibleSeries.actual ? chartData.actual.points : []),
     ...(visibleSeries.forecast ? chartData.forecast.points : []),
   ];
-  const hasVisiblePoints = visiblePoints.length > 0;
-  const allTs = hasVisiblePoints ? visiblePoints.map((p) => p.tsMs) : [0, 86400000];
-  const allVals = hasVisiblePoints ? visiblePoints.map((p) => p.value) : [0, 1000];
-
-  const minTs = Math.min(...allTs);
-  const maxTs = Math.max(...allTs);
-  const tsSpan = Math.max(maxTs - minTs, 86400000);
+  const pointsInWindow = visiblePoints.filter((p) => p.tsMs >= winMinTs && p.tsMs <= winMaxTs);
+  const yDomainPoints = pointsInWindow.length > 0 ? pointsInWindow : visiblePoints;
+  const allVals = yDomainPoints.length > 0 ? yDomainPoints.map((p) => p.value) : [0, 1000];
 
   const minVal = Math.min(...allVals);
   const maxVal = Math.max(...allVals);
@@ -113,39 +151,139 @@ export function PriceChart({
   const yMin = Math.max(0, minVal - pad);
   const yMax = maxVal + pad;
 
-  const width = 1040;
-  const height = tall ? 470 : 420;
+  const width = 1200;
+  const height = tall ? 470 : 440;
   const ml = 84;
   const mr = 28;
   const mt = 24;
   const mb = 44;
   const innerW = width - ml - mr;
   const innerH = height - mt - mb;
+  const clipId = `fuel-clip-${(productId ?? "all").replace(/[^a-zA-Z0-9]/g, "")}`;
 
-  const xPos = (ms: number) => ml + ((ms - minTs) / tsSpan) * innerW;
+  const xPos = (ms: number) => ml + ((ms - winMinTs) / winSpan) * innerW;
   const yPos = (val: number) => mt + ((yMax - val) / (yMax - yMin || 1)) * innerH;
 
   const yTicks = Array.from({ length: 5 }, (_, i) => yMin + ((yMax - yMin) * i) / 4);
-  const xTicks = Array.from({ length: 6 }, (_, i) => minTs + (tsSpan * i) / 5);
+  const xTicks = Array.from({ length: 6 }, (_, i) => winMinTs + (winSpan * i) / 5);
 
-  const latestActualPt =
-    chartData.actual.points[chartData.actual.points.length - 1] ?? null;
-  const latestForecastPt =
-    chartData.forecast.points[chartData.forecast.points.length - 1] ?? null;
+  const latestActualPt = chartData.actual.points[chartData.actual.points.length - 1] ?? null;
+  const latestForecastPt = chartData.forecast.points[chartData.forecast.points.length - 1] ?? null;
 
   const gridStroke = isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.08)";
   const axisTextFill = isDark ? "#848E9C" : "#475569";
   const forecastZoneFill = isDark ? "rgba(59,130,246,0.06)" : "rgba(2,132,199,0.05)";
   const sepStroke = isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.2)";
 
-  const rangeOptions: Array<{ key: ChartRangeKey; label: string }> = [
-    { key: "7d", label: t.chart.range7d },
-    { key: "30d", label: t.chart.range30d },
-    { key: "90d", label: t.chart.range90d },
-    { key: "all", label: t.chart.all },
-  ];
+  const getPlotMetrics = (clientX: number) => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return { plotWidthPx: innerW, ratio: 0.5 };
+    const scaleX = rect.width / width;
+    const plotLeft = rect.left + ml * scaleX;
+    const plotWidthPx = Math.max(innerW * scaleX, 1);
+    const ratio = Math.min(Math.max((clientX - plotLeft) / plotWidthPx, 0), 1);
+    return { plotWidthPx, ratio };
+  };
 
-  const isModifiedView = range !== "all" || !visibleSeries.actual || !visibleSeries.forecast;
+  const findNearestPoint = (clientX: number): ChartPoint | null => {
+    const { ratio } = getPlotMetrics(clientX);
+    const targetTs = winMinTs + ratio * winSpan;
+    let best: ChartPoint | null = null;
+    let bestDist = Infinity;
+    for (const pt of yDomainPoints) {
+      const dist = Math.abs(pt.tsMs - targetTs);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = pt;
+      }
+    }
+    return best;
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return;
+    dragStartXRef.current = e.clientX;
+    dragViewportRef.current = activeWindow;
+    setDragging(true);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (dragStartXRef.current !== null && dragViewportRef.current !== null) {
+      const { plotWidthPx } = getPlotMetrics(e.clientX);
+      const deltaPx = e.clientX - dragStartXRef.current;
+      setViewport(
+        panViewport(dragViewportRef.current, deltaPx, plotWidthPx, fullMinTs, fullMaxTs)
+      );
+      return;
+    }
+    setHovered(findNearestPoint(e.clientX));
+  };
+
+  const endDrag = () => {
+    dragStartXRef.current = null;
+    dragViewportRef.current = null;
+    setDragging(false);
+  };
+
+  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    const { ratio } = getPlotMetrics(e.clientX);
+    const factor = e.deltaY > 0 ? 1.18 : 0.84;
+    setViewport(zoomViewport(activeWindow, factor, ratio, fullMinTs, fullMaxTs));
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<SVGSVGElement>) => {
+    if (e.touches.length === 1) {
+      dragStartXRef.current = e.touches[0].clientX;
+      dragViewportRef.current = activeWindow;
+      pinchDistRef.current = null;
+      setHovered(findNearestPoint(e.touches[0].clientX));
+    } else if (e.touches.length === 2) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      pinchDistRef.current = Math.max(dist, 1);
+      pinchViewportRef.current = activeWindow;
+      dragStartXRef.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<SVGSVGElement>) => {
+    if (e.touches.length === 1 && dragStartXRef.current !== null && dragViewportRef.current) {
+      const { plotWidthPx } = getPlotMetrics(e.touches[0].clientX);
+      const deltaPx = e.touches[0].clientX - dragStartXRef.current;
+      setViewport(
+        panViewport(dragViewportRef.current, deltaPx, plotWidthPx, fullMinTs, fullMaxTs)
+      );
+      setHovered(findNearestPoint(e.touches[0].clientX));
+    } else if (
+      e.touches.length === 2 &&
+      pinchDistRef.current !== null &&
+      pinchViewportRef.current
+    ) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const { ratio } = getPlotMetrics(midX);
+      const factor = pinchDistRef.current / Math.max(dist, 1);
+      setViewport(zoomViewport(pinchViewportRef.current, factor, ratio, fullMinTs, fullMaxTs));
+    }
+  };
+
+  const handleTouchEnd = () => {
+    dragStartXRef.current = null;
+    dragViewportRef.current = null;
+    pinchDistRef.current = null;
+    pinchViewportRef.current = null;
+  };
+
+  const handlePresetClick = (p: TimeRangePreset) => {
+    setPreset(p);
+    setViewport(computePresetViewport(fullMinTs, fullMaxTs, p));
+  };
 
   const hoveredActual =
     hovered === null
@@ -161,8 +299,8 @@ export function PriceChart({
         : (hovered.pairedForecastValue ?? null);
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319] sm:p-5">
-      {/* Top Toolbar: Product Title + Latest Values + Range Filter + Reset/Fit */}
+    <div className="w-full rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319] sm:p-5">
+      {/* Top Toolbar: Product Title + Latest Values + 1M/3M/6M/1Y/ALL + Zoom + Reset */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3 dark:border-[#1E232D]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
           <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white sm:text-lg">
@@ -196,27 +334,27 @@ export function PriceChart({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <div
             role="group"
             aria-label={t.chart.rangeAria}
             className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-[#1E232D] dark:bg-[#0B0D10]"
           >
-            {rangeOptions.map((opt) => {
-              const active = range === opt.key;
+            {TIME_RANGE_PRESETS.map((p) => {
+              const active = preset === p;
               return (
                 <button
-                  key={opt.key}
+                  key={p}
                   type="button"
-                  onClick={() => setRange(opt.key)}
+                  onClick={() => handlePresetClick(p)}
                   aria-pressed={active}
-                  className={`rounded px-2.5 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
+                  className={`rounded px-2.5 py-1 font-mono text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
                     active
                       ? "bg-slate-900 text-white dark:bg-[#1E232D] dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-[#848E9C] dark:hover:text-white"
                   }`}
                 >
-                  {opt.label}
+                  {p}
                 </button>
               );
             })}
@@ -224,10 +362,25 @@ export function PriceChart({
 
           <button
             type="button"
+            onClick={() => setViewport(zoomViewport(activeWindow, 0.75, 0.5, fullMinTs, fullMaxTs))}
+            aria-label={locale === "en" ? "Zoom in" : "Phóng to"}
+            className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-medium text-slate-600 hover:text-slate-900 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:text-white"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewport(zoomViewport(activeWindow, 1.33, 0.5, fullMinTs, fullMaxTs))}
+            aria-label={locale === "en" ? "Zoom out" : "Thu nhỏ"}
+            className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-medium text-slate-600 hover:text-slate-900 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:text-white"
+          >
+            −
+          </button>
+          <button
+            type="button"
             onClick={resetChart}
-            disabled={!isModifiedView && hovered === null}
             aria-label={t.chart.resetFit}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:text-slate-900 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:border-[#2B3139] dark:hover:text-white"
+            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:border-[#2B3139] dark:hover:text-white"
           >
             {t.chart.resetFit}
           </button>
@@ -279,6 +432,12 @@ export function PriceChart({
             />
             <span>{t.chart.latestForecastSeries}</span>
           </span>
+
+          {loadingMore && (
+            <span className="rounded bg-sky-50 px-2 py-0.5 text-[11px] text-sky-700 dark:bg-sky-500/10 dark:text-[#60A5FA]">
+              {locale === "en" ? "Loading history..." : "Đang tải lịch sử..."}
+            </span>
+          )}
         </div>
 
         <span className="font-mono text-[11px] text-slate-500 dark:text-[#848E9C]">
@@ -286,7 +445,7 @@ export function PriceChart({
         </span>
       </div>
 
-      {/* Friendly Empty Forecast State (Actual price history still shown below) */}
+      {/* Friendly Empty Forecast State */}
       {!chartData.hasForecastHistory && (
         <div
           role="status"
@@ -298,36 +457,34 @@ export function PriceChart({
         </div>
       )}
 
-      {/* Responsive SVG Trading Chart */}
-      <div className="relative mt-3 w-full overflow-x-auto">
+      {/* Full-Width Interactive Pan/Zoom SVG Chart (440-480px desktop, min 320px mobile, zero page horizontal scroll) */}
+      <div className="relative mt-3 w-full overflow-hidden">
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
           role="img"
           aria-label={`${productLabel} — ${t.chart.actualSeries} vs ${t.chart.forecastHistorySeries}`}
-          className="h-auto w-full min-w-[540px] select-none"
-          onMouseLeave={() => setHovered(null)}
+          className={`h-[340px] min-h-[320px] w-full select-none touch-pan-y md:h-[440px] xl:h-[470px] ${
+            dragging ? "cursor-grabbing" : "cursor-grab"
+          }`}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={endDrag}
+          onMouseLeave={() => {
+            endDrag();
+            setHovered(null);
+          }}
+          onWheel={handleWheel}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
         >
-          {/* Forecast horizon shaded zone */}
-          {chartData.separatorMs !== null && (
-            <>
-              <rect
-                x={xPos(chartData.separatorMs)}
-                y={mt}
-                width={Math.max(0, ml + innerW - xPos(chartData.separatorMs))}
-                height={innerH}
-                fill={forecastZoneFill}
-              />
-              <line
-                x1={xPos(chartData.separatorMs)}
-                y1={mt}
-                x2={xPos(chartData.separatorMs)}
-                y2={mt + innerH}
-                stroke={sepStroke}
-                strokeDasharray="4 4"
-                strokeWidth="1"
-              />
-            </>
-          )}
+          <defs>
+            <clipPath id={clipId}>
+              <rect x={ml} y={mt} width={innerW} height={innerH} />
+            </clipPath>
+          </defs>
 
           {/* Horizontal Grid + Y Axis Labels */}
           {yTicks.map((val, idx) => {
@@ -357,137 +514,149 @@ export function PriceChart({
           })}
 
           {/* X Axis Labels */}
-          {xTicks.map((ms, idx) => {
-            const x = xPos(ms);
-            return (
-              <text
-                key={`x-${idx}`}
-                x={x}
-                y={height - 14}
-                textAnchor="middle"
-                fill={axisTextFill}
-                fontSize="11"
-                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-              >
-                {formatChartAxisDate(ms, locale)}
-              </text>
-            );
-          })}
+          {xTicks.map((ms, idx) => (
+            <text
+              key={`x-${idx}`}
+              x={xPos(ms)}
+              y={height - 14}
+              textAnchor="middle"
+              fill={axisTextFill}
+              fontSize="11"
+              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+            >
+              {formatChartAxisDate(ms, locale)}
+            </text>
+          ))}
 
-          {/* Actual Price Series (Solid Green) */}
-          {visibleSeries.actual &&
-            chartData.actual.segments.map((seg, i) => (
-              <line
-                key={`a-seg-${i}`}
-                x1={xPos(seg.x1Ms)}
-                y1={yPos(seg.y1Val)}
-                x2={xPos(seg.x2Ms)}
-                y2={yPos(seg.y2Val)}
-                stroke={seriesStyles.actual.color}
-                strokeWidth={seriesStyles.actual.strokeWidth}
-                strokeLinecap="round"
-                className="transition-opacity duration-150"
-              />
-            ))}
+          {/* Clipped Plot Area */}
+          <g clipPath={`url(#${clipId})`}>
+            {/* Forecast horizon shaded zone */}
+            {chartData.separatorMs !== null && (
+              <>
+                <rect
+                  x={xPos(chartData.separatorMs)}
+                  y={mt}
+                  width={Math.max(0, ml + innerW - xPos(chartData.separatorMs))}
+                  height={innerH}
+                  fill={forecastZoneFill}
+                />
+                <line
+                  x1={xPos(chartData.separatorMs)}
+                  y1={mt}
+                  x2={xPos(chartData.separatorMs)}
+                  y2={mt + innerH}
+                  stroke={sepStroke}
+                  strokeDasharray="4 4"
+                  strokeWidth="1"
+                />
+              </>
+            )}
 
-          {/* Forecast Price Series (Dashed Blue) */}
-          {visibleSeries.forecast &&
-            chartData.forecast.segments.map((seg, i) => (
-              <line
-                key={`f-seg-${i}`}
-                x1={xPos(seg.x1Ms)}
-                y1={yPos(seg.y1Val)}
-                x2={xPos(seg.x2Ms)}
-                y2={yPos(seg.y2Val)}
-                stroke={seriesStyles.forecast.color}
-                strokeWidth={seriesStyles.forecast.strokeWidth}
-                strokeDasharray={seriesStyles.forecast.dashArray}
-                strokeOpacity={seg.isBridge ? 0.65 : 1}
-                strokeLinecap="round"
-                className="transition-opacity duration-150"
-              />
-            ))}
+            {/* Actual Price Series (Solid Green) */}
+            {visibleSeries.actual &&
+              chartData.actual.segments.map((seg, i) => (
+                <line
+                  key={`a-seg-${i}`}
+                  x1={xPos(seg.x1Ms)}
+                  y1={yPos(seg.y1Val)}
+                  x2={xPos(seg.x2Ms)}
+                  y2={yPos(seg.y2Val)}
+                  stroke={seriesStyles.actual.color}
+                  strokeWidth={seriesStyles.actual.strokeWidth}
+                  strokeLinecap="round"
+                />
+              ))}
 
-          {/* Interactive Hover Crosshair */}
-          {hovered && (
-            <>
-              <line
-                x1={xPos(hovered.tsMs)}
-                y1={mt}
-                x2={xPos(hovered.tsMs)}
-                y2={mt + innerH}
-                stroke={isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.2)"}
-                strokeDasharray="3 3"
-                strokeWidth="1"
-              />
-              <line
-                x1={ml}
-                y1={yPos(hovered.value)}
-                x2={ml + innerW}
-                y2={yPos(hovered.value)}
-                stroke={isDark ? "rgba(255,255,255,0.16)" : "rgba(15,23,42,0.15)"}
-                strokeDasharray="3 3"
-                strokeWidth="1"
-              />
-            </>
-          )}
+            {/* Forecast Price Series (Dashed Blue) */}
+            {visibleSeries.forecast &&
+              chartData.forecast.segments.map((seg, i) => (
+                <line
+                  key={`f-seg-${i}`}
+                  x1={xPos(seg.x1Ms)}
+                  y1={yPos(seg.y1Val)}
+                  x2={xPos(seg.x2Ms)}
+                  y2={yPos(seg.y2Val)}
+                  stroke={seriesStyles.forecast.color}
+                  strokeWidth={seriesStyles.forecast.strokeWidth}
+                  strokeDasharray={seriesStyles.forecast.dashArray}
+                  strokeOpacity={seg.isBridge ? 0.65 : 1}
+                  strokeLinecap="round"
+                />
+              ))}
 
-          {/* Interactive Data Points */}
-          {(["actual", "forecast"] as ChartSeriesKey[]).map((key) => {
-            if (!visibleSeries[key]) return null;
-            const style = seriesStyles[key];
-            const pts = chartData[key].points;
-            return pts.map((pt, idx) => {
-              const cx = xPos(pt.tsMs);
-              const cy = yPos(pt.value);
-              const isSelected =
-                hovered !== null && hovered.series === pt.series && hovered.tsMs === pt.tsMs;
-              const isLatestForecast = Boolean(pt.isLatestForecast || pt.isLive);
-              const isEndpoint = idx === pts.length - 1;
-              return (
-                <g key={`${key}-pt-${idx}`}>
-                  {isLatestForecast && (
+            {/* Interactive Hover Crosshair */}
+            {hovered && (
+              <>
+                <line
+                  x1={xPos(hovered.tsMs)}
+                  y1={mt}
+                  x2={xPos(hovered.tsMs)}
+                  y2={mt + innerH}
+                  stroke={isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.2)"}
+                  strokeDasharray="3 3"
+                  strokeWidth="1"
+                />
+                <line
+                  x1={ml}
+                  y1={yPos(hovered.value)}
+                  x2={ml + innerW}
+                  y2={yPos(hovered.value)}
+                  stroke={isDark ? "rgba(255,255,255,0.16)" : "rgba(15,23,42,0.15)"}
+                  strokeDasharray="3 3"
+                  strokeWidth="1"
+                />
+              </>
+            )}
+
+            {/* Interactive Data Points (only render markers inside viewport) */}
+            {(["actual", "forecast"] as ChartSeriesKey[]).map((key) => {
+              if (!visibleSeries[key]) return null;
+              const style = seriesStyles[key];
+              const pts = chartData[key].points;
+              return pts.map((pt, idx) => {
+                if (pt.tsMs < winMinTs - DAY_MS || pt.tsMs > winMaxTs + DAY_MS) return null;
+                const cx = xPos(pt.tsMs);
+                const cy = yPos(pt.value);
+                const isSelected =
+                  hovered !== null && hovered.series === pt.series && hovered.tsMs === pt.tsMs;
+                const isLatestForecast = Boolean(pt.isLatestForecast || pt.isLive);
+                const isEndpoint = idx === pts.length - 1;
+                return (
+                  <g key={`${key}-pt-${idx}`}>
+                    {isLatestForecast && (
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={isSelected ? 9 : 7}
+                        fill={latestMarkerColor}
+                        fillOpacity={0.2}
+                      />
+                    )}
                     <circle
                       cx={cx}
                       cy={cy}
-                      r={isSelected ? 9 : 7}
-                      fill={latestMarkerColor}
-                      fillOpacity={0.2}
+                      r={isSelected ? 5.5 : isLatestForecast ? 4.8 : isEndpoint ? 3.8 : 2.3}
+                      fill={
+                        isLatestForecast
+                          ? latestMarkerColor
+                          : isSelected || isEndpoint
+                            ? style.color
+                            : isDark
+                              ? "#101319"
+                              : "#ffffff"
+                      }
+                      stroke={isLatestForecast ? "#ffffff" : style.color}
+                      strokeWidth={isSelected || isLatestForecast ? 2 : 1.5}
                     />
-                  )}
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={isSelected ? 5.5 : isLatestForecast ? 4.8 : isEndpoint ? 3.8 : 2.5}
-                    fill={
-                      isLatestForecast
-                        ? latestMarkerColor
-                        : isSelected || isEndpoint
-                          ? style.color
-                          : isDark
-                            ? "#101319"
-                            : "#ffffff"
-                    }
-                    stroke={isLatestForecast ? "#ffffff" : style.color}
-                    strokeWidth={isSelected || isLatestForecast ? 2 : 1.5}
-                    className="transition-all duration-150"
-                  />
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={12}
-                    fill="transparent"
-                    className="cursor-crosshair"
-                    onMouseEnter={() => setHovered(pt)}
-                  />
-                </g>
-              );
-            });
-          })}
+                  </g>
+                );
+              });
+            })}
+          </g>
         </svg>
       </div>
 
-      {/* Unified Fixed Tooltip / Inspection Strip (Timestamp, Actual, Forecast, Model Version, Origin) */}
+      {/* Unified Fixed Tooltip / Inspection Strip */}
       <div className="mt-3 flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs dark:border-[#1E232D] dark:bg-[#0B0D10]">
         {hovered ? (
           <>
@@ -520,7 +689,10 @@ export function PriceChart({
             <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-500 dark:text-[#848E9C]">
               {hovered.modelVersion && (
                 <span>
-                  {t.modelLabel}: <strong className="text-slate-700 dark:text-[#EAECEF]">{hovered.modelVersion}</strong>
+                  {t.modelLabel}:{" "}
+                  <strong className="text-slate-700 dark:text-[#EAECEF]">
+                    {hovered.modelVersion}
+                  </strong>
                 </span>
               )}
               {hovered.forecastedAtText && (
@@ -531,7 +703,11 @@ export function PriceChart({
             </div>
           </>
         ) : (
-          <span className="text-slate-500 dark:text-[#848E9C]">{t.chart.hoverHint}</span>
+          <span className="text-slate-500 dark:text-[#848E9C]">
+            {locale === "en"
+              ? "Hover to inspect actual & forecast values · Drag horizontally to pan history · Scroll to zoom"
+              : "Di chuột để xem giá thực tế & dự đoán · Kéo ngang xem toàn bộ lịch sử · Cuộn để phóng to/thu nhỏ"}
+          </span>
         )}
       </div>
     </div>

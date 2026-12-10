@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MarketTerminalView } from "@/components/MarketTerminalView";
+import { TradingSidebar } from "@/components/TradingSidebar";
 import {
   buildMarketForecastTableRows,
   computeMarketMetricSnapshot,
@@ -281,18 +282,164 @@ describe("MarketTerminalView & helpers", () => {
       expect(html).not.toContain(rawQ);
     }
     expect(html).toContain("Brent Crude Oil");
-    expect(html).toContain("USD / VND");
+    expect(html).toContain("USD/barrel");
+    expect(html).toContain("USD / VND Exchange Rate");
+    expect(html).toContain("VND/USD");
     expect(html).toContain("Giá thực tế");
     expect(html).toContain("Lịch sử dự đoán");
     expect(html).toContain("Dự đoán mới nhất");
-    expect(html).toContain("7 ngày");
-    expect(html).toContain("30 ngày");
-    expect(html).toContain("90 ngày");
-    expect(html).toContain("Tất cả");
+    for (const preset of ["1M", "3M", "6M", "1Y", "ALL"]) {
+      expect(html).toContain(`>${preset}<`);
+    }
     expect(html).toContain("Đặt lại");
-    expect(html).toContain("viewBox=\"0 0 1040 470\"");
+    expect(html).toContain("viewBox=\"0 0 1200 470\"");
+    expect(html).toContain("viewBox=\"0 0 1200 450\"");
+    expect(html).toContain("min-h-[320px]");
+    expect(html).toContain("md:h-[440px]");
+    expect(html).toContain("touch-pan-y");
     expect(html).toContain("w-full");
     expect(html).toContain("3 bản ghi dự báo đã lưu");
+  });
+
+  it("renders TradingSidebar with active indicator, collapse mode, mobile drawer, and light/dark support", () => {
+    const expandedHtml = renderToStaticMarkup(
+      <TradingSidebar
+        section="market"
+        onSelect={() => {}}
+        readyOk={true}
+        packageId="petrotwin-m4-v1"
+        locale="vi"
+        collapsed={false}
+        onToggleCollapse={() => {}}
+        mobileOpen={false}
+        onCloseMobile={() => {}}
+      />
+    );
+    expect(expandedHtml).toContain('data-collapsed="false"');
+    expect(expandedHtml).toContain("w-[236px]");
+    expect(expandedHtml).toContain('aria-current="page"');
+    expect(expandedHtml).toContain("Thị trường");
+    expect(expandedHtml).toContain("bg-sky-600");
+
+    const collapsedHtml = renderToStaticMarkup(
+      <TradingSidebar
+        section="market"
+        onSelect={() => {}}
+        readyOk={true}
+        packageId="petrotwin-m4-v1"
+        locale="vi"
+        collapsed={true}
+        onToggleCollapse={() => {}}
+        mobileOpen={true}
+        onCloseMobile={() => {}}
+      />
+    );
+    expect(collapsedHtml).toContain('data-collapsed="true"');
+    expect(collapsedHtml).toContain("w-[68px]");
+    expect(collapsedHtml).toContain('role="dialog"');
+    expect(collapsedHtml).toContain('aria-modal="true"');
+  });
+
+  it("displays explicit error alert when E5 RON 92 >= E10 RON 95 without mutating values", () => {
+    const badBatch: ForecastResponse = {
+      batch_id: "b-err",
+      forecasted_at_utc: "2026-12-02T08:00:00Z",
+      timezone: "Asia/Ho_Chi_Minh",
+      currency: "VND",
+      package_id: "petrotwin-m4-v1",
+      package_version: "1.0.0",
+      model_role: "primary",
+      model_version: "sarimax-t31-tuned-v1",
+      dataset_run_id: "run-1",
+      disclaimer: "",
+      forecasts: [
+        {
+          forecast_id: "f-e5",
+          product_id: "gasoline_e5_ron92_ii",
+          horizon: 1,
+          unit_code: "VND/liter",
+          target_effective_at_local: "2026-12-03T15:00:00+07:00",
+          latest_domestic_price: 18390,
+          used_fallback: false,
+          fallback_reason: null,
+          component_status: { price: "available" },
+          scenario_no_bog: {
+            predicted_price: 21000,
+            unit_code: "VND/liter",
+            model_version: "sarimax-t31-tuned-v1",
+            model_role: "primary",
+          },
+          scenario_with_bog: {
+            available: false,
+            predicted_price: null,
+            assumed_bog_amount: null,
+            scenario_delta: null,
+            unit_code: "VND/liter",
+            assumption_note: "",
+          },
+          bog_probability: {
+            p_spend: 0,
+            p_no_spend: 1,
+            threshold: 0.5,
+            predicted_label: "NO_SPEND",
+            confidence_band: "low",
+            calibration_verified: false,
+            provisional_note: "",
+          },
+        },
+        {
+          forecast_id: "f-e10",
+          product_id: "gasoline_e10_ron95_iii",
+          horizon: 1,
+          unit_code: "VND/liter",
+          target_effective_at_local: "2026-12-03T15:00:00+07:00",
+          latest_domestic_price: 18580,
+          used_fallback: false,
+          fallback_reason: null,
+          component_status: { price: "available" },
+          scenario_no_bog: {
+            predicted_price: 20500,
+            unit_code: "VND/liter",
+            model_version: "sarimax-t31-tuned-v1",
+            model_role: "primary",
+          },
+          scenario_with_bog: {
+            available: false,
+            predicted_price: null,
+            assumed_bog_amount: null,
+            scenario_delta: null,
+            unit_code: "VND/liter",
+            assumption_note: "",
+          },
+          bog_probability: {
+            p_spend: 0,
+            p_no_spend: 1,
+            threshold: 0.5,
+            predicted_label: "NO_SPEND",
+            confidence_band: "low",
+            calibration_verified: false,
+            provisional_note: "",
+          },
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(
+      <MarketTerminalView
+        selectedProduct="gasoline_e5_ron92_ii"
+        onSelectProduct={() => {}}
+        productsData={PRODUCTS_DATA}
+        official={OFFICIAL}
+        forecasts={FORECASTS}
+        activeForecast={badBatch.forecasts[0]}
+        forecastBatch={badBatch}
+        unitCode="VND/liter"
+        locale="vi"
+        theme="light"
+      />
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Ràng buộc giá xăng bị vi phạm");
   });
 
   it("renders friendly empty state with zero RUN FORECAST prompt when no forecast history exists", () => {

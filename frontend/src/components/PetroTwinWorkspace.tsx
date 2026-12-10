@@ -90,6 +90,8 @@ export function PetroTwinWorkspace() {
   const [locale, setLocale] = useState<Locale>("vi");
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [section, setSection] = useState<SectionId>("overview");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [selectedProduct, setSelectedProduct] = useState<string>(TARGET_PRODUCTS[1]);
   const [modelRole, setModelRole] = useState<"primary" | "backup">("primary");
   const [brentOverride, setBrentOverride] = useState<string>("");
@@ -183,7 +185,7 @@ export function PetroTwinWorkspace() {
 
   const loadProductHistory = useCallback(async (pid: string) => {
     try {
-      const hist = await petroTwinApi.getForecastHistory(pid, 500, 500);
+      const hist = await petroTwinApi.getForecastHistory(pid, 1000, 2000);
       setHistoryData(hist);
     } catch {
       setHistoryData(null);
@@ -394,7 +396,7 @@ export function PetroTwinWorkspace() {
       : t.nav.overview;
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] text-slate-900 transition-colors dark:bg-[#07080a] dark:text-zinc-100 lg:flex">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#f4f6f9] text-slate-900 transition-colors dark:bg-[#0B0D10] dark:text-[#EAECEF] lg:flex">
       <TradingSidebar
         section={section}
         onSelect={setSection}
@@ -402,28 +404,48 @@ export function PetroTwinWorkspace() {
         readyStatus={readyInfo?.status}
         packageId={health?.package_id ?? null}
         locale={locale}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileOpen={mobileDrawerOpen}
+        onCloseMobile={() => setMobileDrawerOpen(false)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Clean Top Header Bar with Language (VI/EN) & Theme (Light/Dark) Switchers */}
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-white/[0.07] dark:bg-[#07080a]/95">
-          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
-            <div className="flex items-center gap-3">
-              <div className="overflow-hidden rounded-md bg-white px-1.5 py-0.5 dark:bg-black lg:hidden">
+        {/* Clean Full-Width Sticky Header Bar */}
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-[#1E232D] dark:bg-[#0B0D10]/95">
+          <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:px-6">
+            <div className="flex items-center gap-2.5">
+              {/* Mobile Left Drawer Trigger */}
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label={locale === "en" ? "Open navigation menu" : "Mở menu điều hướng"}
+                className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 dark:border-[#1E232D] dark:bg-[#101319] dark:text-[#EAECEF] dark:hover:bg-[#161A22] lg:hidden"
+              >
+                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4">
+                  <path
+                    d="M3 5H17M3 10H17M3 15H17"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+              <div className="overflow-hidden rounded-md bg-white px-1 py-0.5 dark:bg-black lg:hidden">
                 <Image
                   src="/petrotwin-logo.jpg"
                   alt="PetroTwin"
-                  width={90}
-                  height={60}
+                  width={76}
+                  height={32}
                   priority
-                  className="h-8 w-auto object-contain invert dark:invert-0"
+                  className="h-7 w-auto object-contain invert dark:invert-0"
                 />
               </div>
               <div>
                 <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white sm:text-lg">
                   {currentNavLabel}
                 </h1>
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-zinc-400">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-[#848E9C]">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
@@ -460,8 +482,8 @@ export function PetroTwinWorkspace() {
                   </span>
                   {lastUpdated && (
                     <>
-                      <span className="hidden text-slate-300 dark:text-[#2B3139] sm:inline">·</span>
-                      <span className="hidden font-mono tabular-nums sm:inline">
+                      <span className="hidden text-slate-300 dark:text-[#2B3139] xl:inline">·</span>
+                      <span className="hidden font-mono tabular-nums xl:inline">
                         {t.updatedAt} {formatShortTime(lastUpdated)} UTC
                       </span>
                     </>
@@ -475,7 +497,7 @@ export function PetroTwinWorkspace() {
                 aria-label={t.selectProductAria}
                 value={selectedProduct}
                 onChange={(e) => setSelectedProduct(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-400 focus:border-sky-600 focus:outline-none dark:border-white/[0.1] dark:bg-[#0e1014] dark:text-zinc-100 dark:hover:border-white/25 dark:focus:border-white sm:text-sm"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:border-slate-400 focus:border-sky-600 focus:outline-none dark:border-[#1E232D] dark:bg-[#101319] dark:text-[#EAECEF] dark:hover:border-[#2B3139] sm:text-sm"
               >
                 {TARGET_PRODUCTS.map((pid) => (
                   <option key={pid} value={pid}>
@@ -488,7 +510,7 @@ export function PetroTwinWorkspace() {
                 aria-label={t.selectModelAria}
                 value={modelRole}
                 onChange={(e) => setModelRole(e.target.value as "primary" | "backup")}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-400 focus:border-sky-600 focus:outline-none dark:border-white/[0.1] dark:bg-[#0e1014] dark:text-zinc-100 dark:hover:border-white/25 dark:focus:border-white sm:text-sm"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:border-slate-400 focus:border-sky-600 focus:outline-none dark:border-[#1E232D] dark:bg-[#101319] dark:text-[#EAECEF] dark:hover:border-[#2B3139] sm:text-sm"
               >
                 <option value="primary">{t.modelPrimary}</option>
                 <option value="backup">{t.modelBackup}</option>
@@ -498,16 +520,16 @@ export function PetroTwinWorkspace() {
               <div
                 role="group"
                 aria-label={t.switchLangAria}
-                className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-semibold dark:border-white/[0.1] dark:bg-[#0e1014]"
+                className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-semibold dark:border-[#1E232D] dark:bg-[#101319]"
               >
                 <button
                   type="button"
                   onClick={() => setLocale("vi")}
                   aria-pressed={locale === "vi"}
-                  className={`rounded-md px-2 py-1.5 transition ${
+                  className={`rounded-md px-2 py-1 transition ${
                     locale === "vi"
                       ? "bg-slate-900 text-white dark:bg-white dark:text-zinc-950"
-                      : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-[#848E9C] dark:hover:text-white"
                   }`}
                 >
                   VI
@@ -516,10 +538,10 @@ export function PetroTwinWorkspace() {
                   type="button"
                   onClick={() => setLocale("en")}
                   aria-pressed={locale === "en"}
-                  className={`rounded-md px-2 py-1.5 transition ${
+                  className={`rounded-md px-2 py-1 transition ${
                     locale === "en"
                       ? "bg-slate-900 text-white dark:bg-white dark:text-zinc-950"
-                      : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-[#848E9C] dark:hover:text-white"
                   }`}
                 >
                   EN
@@ -532,7 +554,7 @@ export function PetroTwinWorkspace() {
                 onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
                 aria-label={t.switchThemeAria}
                 title={t.switchThemeAria}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/[0.1] dark:bg-[#0e1014] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-[#1E232D] dark:bg-[#101319] dark:text-[#EAECEF] dark:hover:bg-[#161A22]"
               >
                 <span aria-hidden="true">{theme === "dark" ? "☀️" : "🌙"}</span>
                 <span className="hidden sm:inline">
@@ -540,45 +562,23 @@ export function PetroTwinWorkspace() {
                 </span>
               </button>
 
-              <button
-                type="button"
-                disabled={forecasting || loading}
-                onClick={() => void runLiveForecast()}
-                title={
-                  locale === "en"
-                    ? "Manual fallback trigger (forecasts update automatically)"
-                    : "Chạy dự báo thủ công (hệ thống tự động cập nhật khi có dữ liệu mới)"
-                }
-                className="rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 dark:border-[#2B3139] dark:bg-[#101319] dark:text-[#B7BDC6] dark:hover:border-[#3F4856] dark:hover:text-white"
+              {/* Auto-Forecast Status Indicator (replaces manual Run Forecast button in header) */}
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-[#00C087]"
               >
-                {forecasting ? t.running : t.runForecast}
-              </button>
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span>
+                  {locale === "en"
+                    ? "Auto-updates on new data"
+                    : "Tự động cập nhật khi có dữ liệu mới"}
+                </span>
+              </span>
             </div>
-          </div>
-
-          {/* Mobile Quick Navigation Pills */}
-          <div className="flex gap-1.5 overflow-x-auto border-t border-slate-200/80 px-4 py-2 dark:border-white/[0.06] lg:hidden">
-            {NAV_ITEMS.map((item) => {
-              const active = section === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSection(item.id)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-                    active
-                      ? "bg-slate-900 text-white dark:bg-white dark:text-zinc-950"
-                      : "bg-slate-100 text-slate-600 dark:bg-white/[0.05] dark:text-zinc-300"
-                  }`}
-                >
-                  {t.nav[item.key]}
-                </button>
-              );
-            })}
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 p-4 lg:p-5">
+        <main className="w-full flex-1 space-y-5 px-4 py-4 lg:px-6 lg:py-5">
           {errorMsg && (
             <ErrorPanel
               title={t.connectionErrorTitle}
