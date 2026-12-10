@@ -76,6 +76,7 @@ def test_frontend_vercel_and_contract_integrity() -> None:
     market_tsx = (fe / "src" / "components" / "MarketTerminalView.tsx").read_text(encoding="utf-8")
     assert "Click RUN FORECAST" not in market_tsx
     assert "PriceChart" in market_tsx
+    assert "ForecastExplanationPanel" in market_tsx
 
 
 def test_backend_request_id_cors_and_safe_500_without_traceback(monkeypatch) -> None:

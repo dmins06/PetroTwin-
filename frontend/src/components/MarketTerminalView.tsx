@@ -14,6 +14,7 @@ import type {
   ProductForecastItem,
   ProductsOverviewResponse,
 } from "@/lib/types";
+import { ForecastExplanationPanel } from "./ForecastExplanationPanel";
 import { MarketCharts } from "./MarketCharts";
 import { PriceChart } from "./PriceChart";
 
@@ -278,6 +279,17 @@ export function MarketTerminalView({
         locale={locale}
         theme={theme}
         tall
+      />
+
+      {/* Professional Model Explanation directly below the Market Chart (Zero raw Q1-Q6 labels) */}
+      <ForecastExplanationPanel
+        productId={selectedProduct}
+        unitCode={unitCode}
+        latestActualPrice={latestActualValue}
+        forecast={activeForecast}
+        latestMarket={productsData?.latest_market ?? null}
+        forecastedAtUtc={latestForecastOrigin}
+        locale={locale}
       />
 
       {/* Forecast History Table (Newest First, Paginated, Synchronized with product_id) */}

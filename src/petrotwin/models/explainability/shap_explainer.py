@@ -12,7 +12,6 @@ import yaml
 
 from petrotwin.models.xgboost import XGBoostModel
 
-
 DEFAULT_CONFIG = Path("configs/explainability.yaml")
 
 KEYS = [
@@ -202,6 +201,8 @@ class XGBoostSHAPExplainer:
     def explain(
         self,
         data: pd.DataFrame,
+        *,
+        enforce_final_test_lock: bool = True,
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         """
         Return prediction-level and feature-level explanations.
@@ -222,7 +223,7 @@ class XGBoostSHAPExplainer:
             "Asia/Ho_Chi_Minh"
         )
 
-        if event_times.dt.year.ge(2026).any():
+        if enforce_final_test_lock and event_times.dt.year.ge(2026).any():
             raise ValueError(
                 "Final test is locked."
             )

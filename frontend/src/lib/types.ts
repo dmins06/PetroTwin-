@@ -68,6 +68,28 @@ export interface BogProbabilityResult {
   provisional_note: string;
 }
 
+export interface ShapFeatureContribution {
+  feature_name: string;
+  feature_group: string;
+  shap_value: number;
+  abs_shap_value: number;
+  direction: string;
+}
+
+export interface ExplanationPayload {
+  status: "available" | "unavailable";
+  unavailable_reason: string | null;
+  explainer_model: string | null;
+  base_value: number | null;
+  y_pred_explained: number | null;
+  top_driver: string | null;
+  contributions_vnd: Record<string, number>;
+  top_features: ShapFeatureContribution[];
+  specification_status: Record<string, unknown>;
+  answers: Record<string, string>;
+  causal_interpretation: boolean;
+}
+
 export interface ProductForecastItem {
   forecast_id: string;
   product_id: string;
@@ -81,6 +103,7 @@ export interface ProductForecastItem {
   scenario_no_bog: ScenarioNoBog;
   scenario_with_bog: ScenarioWithBog;
   bog_probability: BogProbabilityResult;
+  explanation?: ExplanationPayload | null;
 }
 
 export interface ForecastRequest {
@@ -162,6 +185,7 @@ export interface LoggedForecastRow {
   actual_price: number | null;
   abs_error: number | null;
   status: string;
+  explanation?: ExplanationPayload | null;
 }
 
 export interface ForecastHistoryResponse {

@@ -55,6 +55,7 @@ function loggedRowToForecastItem(row: LoggedForecastRow): ProductForecastItem {
       price: "available",
       bog_probability: row.bog_probability !== null ? "available" : "unavailable",
       bog_scenario: withBogAvailable ? "available" : "unavailable",
+      explanation: row.explanation?.status === "available" ? "available" : "unavailable",
     },
     scenario_no_bog: {
       predicted_price: row.scenario_no_bog,
@@ -81,6 +82,7 @@ function loggedRowToForecastItem(row: LoggedForecastRow): ProductForecastItem {
       calibration_verified: false,
       provisional_note: "Logged provisional binary P(SPEND) record (calibration_verified=false).",
     },
+    explanation: row.explanation ?? null,
   };
 }
 
