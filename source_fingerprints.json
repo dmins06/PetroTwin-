@@ -1,24 +1,11 @@
 {
-  "last_published_at_utc": "2026-12-10T10:58:58.903358Z",
-  "last_published_bundle_id": "4ddefe675e0c194889ab8f4da80ba66577fe71cde6b14f4153adf0a4fdb2489c",
+  "last_published_at_utc": "2026-12-11T04:06:30.764676Z",
+  "last_published_bundle_id": "c3f844d9024cd94464e6fd798c6da3e8f3017fd96820822f25c6061dd4840561",
   "last_published_fingerprints": {
     "brent": "d08aa282fa8484660697e15984cc7a1602f3ae2b74961ecc009f512269d7da6f",
-    "domestic_fuel": "8e150123d32c1442f2180ef88fbee5805a540b312d252525c0272bdf4256e8a3",
-    "fx": "04d960066fc79fda89d7d2c5bf1866c238565c51d1632c965369af5c85e7646c"
+    "domestic_fuel": "c8de040868c4730441a580538ca8507bf0aac55f716dc9e71e613271ccdcda94",
+    "fx": "b5bb27a53af80ad124dd7756ca5e7afcddbed491099c33ed8ca29347393aa525"
   },
-  "pending_dispatch": {
-    "change_bundle_id": "c3f844d9024cd94464e6fd798c6da3e8f3017fd96820822f25c6061dd4840561",
-    "changed_sources": [
-      "domestic_fuel",
-      "fx"
-    ],
-    "dispatch_id": "disp-c3f844d9024c-20261211T040510",
-    "dispatched_at_utc": "2026-12-11T04:05:11.143514Z",
-    "fingerprints": {
-      "brent": "d08aa282fa8484660697e15984cc7a1602f3ae2b74961ecc009f512269d7da6f",
-      "domestic_fuel": "c8de040868c4730441a580538ca8507bf0aac55f716dc9e71e613271ccdcda94",
-      "fx": "b5bb27a53af80ad124dd7756ca5e7afcddbed491099c33ed8ca29347393aa525"
-    }
-  },
+  "pending_dispatch": null,
   "schema_version": "petrotwin-detector-state-v1"
 }
