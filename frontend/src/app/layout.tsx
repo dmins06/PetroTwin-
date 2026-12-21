@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "PetroTwin Terminal — Energy Market Intelligence & Fuel Price Forecasting",
   description:
-    "Institutional energy-market terminal for Vietnamese domestic fuel price forecasting (SARIMAX + XGBoost), BOG analysis, XAI explainability (Q1–Q6), and MLOps monitoring.",
+    "Institutional energy-market terminal for Vietnamese domestic fuel price forecasting (SARIMAX + XGBoost), BOG analysis, and MLOps monitoring.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

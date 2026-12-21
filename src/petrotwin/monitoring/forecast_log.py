@@ -211,6 +211,60 @@ CREATE TABLE IF NOT EXISTS pipeline_execution_log (
     error_message       TEXT,
     retry_count         INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS training_job (
+    job_id                TEXT PRIMARY KEY,
+    event_fingerprint     TEXT NOT NULL UNIQUE,
+    changed_sources_json  TEXT NOT NULL,
+    dataset_run_id        TEXT,
+    status                TEXT NOT NULL DEFAULT 'queued',
+    attempt_count         INTEGER NOT NULL DEFAULT 0,
+    max_attempts          INTEGER NOT NULL DEFAULT 3,
+    lock_owner            TEXT,
+    created_at_utc        TEXT NOT NULL,
+    started_at_utc        TEXT,
+    finished_at_utc       TEXT,
+    error_message         TEXT
+);
+
+CREATE TABLE IF NOT EXISTS training_run (
+    training_run_id       TEXT PRIMARY KEY,
+    job_id                TEXT,
+    started_at_utc        TEXT NOT NULL,
+    finished_at_utc       TEXT,
+    dataset_run_id        TEXT NOT NULL,
+    candidate_package_id  TEXT NOT NULL,
+    candidate_package_dir TEXT NOT NULL,
+    sarimax_mae           REAL,
+    sarimax_rmse          REAL,
+    xgboost_mae           REAL,
+    xgboost_rmse          REAL,
+    challenger_mae        REAL,
+    challenger_rmse       REAL,
+    champion_mae          REAL,
+    champion_rmse         REAL,
+    eval_valid_n          INTEGER NOT NULL DEFAULT 0,
+    covered_products_json TEXT NOT NULL,
+    promotion_approved    INTEGER NOT NULL DEFAULT 0,
+    promotion_reason      TEXT,
+    status                TEXT NOT NULL,
+    metrics_json          TEXT,
+    error_message         TEXT
+);
+
+CREATE TABLE IF NOT EXISTS model_registry (
+    registry_entry_id     TEXT PRIMARY KEY,
+    package_id            TEXT NOT NULL,
+    package_version       TEXT NOT NULL,
+    package_dir           TEXT NOT NULL,
+    artifact_uri          TEXT,
+    artifact_sha256       TEXT,
+    dataset_run_id        TEXT NOT NULL,
+    manifest_sha256       TEXT NOT NULL,
+    role_state            TEXT NOT NULL,
+    promoted_at_utc       TEXT NOT NULL,
+    notes                 TEXT
+);
 """
 
 _FORECAST_LOG_HARDENING_COLUMNS: tuple[tuple[str, str], ...] = (
@@ -247,13 +301,20 @@ class ForecastLogStore:
         return conn
 
     def _migrate_schema(self, conn: sqlite3.Connection) -> None:
-        """Apply backward-compatible additive ALTER TABLE migrations for pre-005 SQLite DBs."""
+        """Apply backward-compatible additive ALTER TABLE migrations for pre-005/006 SQLite DBs."""
         existing_cols = {
             row["name"] for row in conn.execute("PRAGMA table_info(forecast_log)").fetchall()
         }
         for col_name, col_type in _FORECAST_LOG_HARDENING_COLUMNS:
             if col_name not in existing_cols:
                 conn.execute(f"ALTER TABLE forecast_log ADD COLUMN {col_name} {col_type}")
+
+        reg_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(model_registry)").fetchall()
+        }
+        for col_name, col_type in (("artifact_uri", "TEXT"), ("artifact_sha256", "TEXT")):
+            if col_name not in reg_cols:
+                conn.execute(f"ALTER TABLE model_registry ADD COLUMN {col_name} {col_type}")
 
     def _init_db(self) -> None:
         with self._connect() as conn:
@@ -385,6 +446,38 @@ class ForecastLogStore:
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
         return [self._row_to_dict(r) for r in rows]
+
+    def list_latest_forecasts_per_product(
+        self,
+        *,
+        model_role: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return the single most recent persisted forecast_log row per product_id."""
+        where = "WHERE model_role = ?" if model_role else ""
+        params: list[Any] = [model_role] if model_role else []
+        sql = f"""
+        SELECT *
+        FROM (
+            SELECT
+                forecast_log.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY product_id
+                    ORDER BY forecasted_at_utc DESC, forecast_id DESC
+                ) AS rn
+            FROM forecast_log
+            {where}
+        ) AS ranked
+        WHERE rn = 1
+        ORDER BY product_id ASC
+        """
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        result: list[dict[str, Any]] = []
+        for r in rows:
+            d = self._row_to_dict(r)
+            d.pop("rn", None)
+            result.append(d)
+        return result
 
     def get_pending_forecasts(self) -> list[dict[str, Any]]:
         return self.list_forecasts(status="pending_actual", limit=10000)
@@ -589,3 +682,303 @@ class ForecastLogStore:
             "pending_actual": counts.get("pending_actual", 0),
             "reconciled": counts.get("reconciled", 0),
         }
+
+    # --- Migration 006 Persistent MLOps (training_job, training_run, model_registry) ---
+
+    def enqueue_training_job(
+        self,
+        *,
+        event_fingerprint: str,
+        changed_sources: list[str],
+        dataset_run_id: str | None = None,
+        max_attempts: int = 3,
+    ) -> tuple[str, bool]:
+        """Idempotently enqueue a persistent training job keyed by event_fingerprint."""
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT job_id FROM training_job WHERE event_fingerprint = ? LIMIT 1",
+                (str(event_fingerprint),),
+            ).fetchone()
+            if existing is not None:
+                return str(existing["job_id"]), False
+
+            job_id = f"job-{uuid.uuid4().hex[:12]}"
+            conn.execute(
+                """
+                INSERT INTO training_job (
+                    job_id, event_fingerprint, changed_sources_json, dataset_run_id,
+                    status, attempt_count, max_attempts, created_at_utc
+                ) VALUES (?, ?, ?, ?, 'queued', 0, ?, ?)
+                """,
+                (
+                    job_id,
+                    str(event_fingerprint),
+                    json.dumps(sorted(set(changed_sources))),
+                    dataset_run_id,
+                    max(1, int(max_attempts)),
+                    _utc_now_iso(),
+                ),
+            )
+            return job_id, True
+
+    def claim_next_training_job(
+        self,
+        *,
+        lock_owner: str,
+        recover_stale_running: bool = False,
+    ) -> dict[str, Any] | None:
+        """Atomically claim the oldest queued (or recovered running) training job."""
+        statuses = ("queued", "running") if recover_stale_running else ("queued",)
+        placeholders = ",".join("?" for _ in statuses)
+        with self._connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT * FROM training_job
+                WHERE status IN ({placeholders})
+                  AND attempt_count < max_attempts
+                ORDER BY created_at_utc ASC, rowid ASC
+                LIMIT 1
+                """,
+                statuses,
+            ).fetchone()
+            if row is None:
+                return None
+            now_iso = _utc_now_iso()
+            new_attempts = int(row["attempt_count"]) + 1
+            conn.execute(
+                """
+                UPDATE training_job
+                   SET status = 'running',
+                       attempt_count = ?,
+                       lock_owner = ?,
+                       started_at_utc = ?
+                 WHERE job_id = ?
+                """,
+                (new_attempts, str(lock_owner), now_iso, str(row["job_id"])),
+            )
+            d = dict(row)
+            d["status"] = "running"
+            d["attempt_count"] = new_attempts
+            d["lock_owner"] = str(lock_owner)
+            d["started_at_utc"] = now_iso
+            d["changed_sources"] = json.loads(d.get("changed_sources_json") or "[]")
+            return d
+
+    def update_training_job(
+        self,
+        *,
+        job_id: str,
+        status: str,
+        error_message: str | None = None,
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE training_job
+                   SET status = ?,
+                       finished_at_utc = ?,
+                       error_message = ?
+                 WHERE job_id = ?
+                """,
+                (str(status), _utc_now_iso(), error_message, str(job_id)),
+            )
+
+    def list_training_jobs(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM training_job ORDER BY created_at_utc DESC, rowid DESC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["changed_sources"] = json.loads(d.get("changed_sources_json") or "[]")
+            out.append(d)
+        return out
+
+    def record_training_run(
+        self,
+        *,
+        training_run_id: str,
+        job_id: str | None,
+        started_at_utc: str,
+        finished_at_utc: str | None,
+        dataset_run_id: str,
+        candidate_package_id: str,
+        candidate_package_dir: str,
+        sarimax_mae: float | None,
+        sarimax_rmse: float | None,
+        xgboost_mae: float | None,
+        xgboost_rmse: float | None,
+        challenger_mae: float | None,
+        challenger_rmse: float | None,
+        champion_mae: float | None,
+        champion_rmse: float | None,
+        eval_valid_n: int,
+        covered_products: list[str],
+        promotion_approved: bool,
+        promotion_reason: str | None,
+        status: str,
+        metrics: dict[str, Any] | None = None,
+        error_message: str | None = None,
+    ) -> str:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO training_run (
+                    training_run_id, job_id, started_at_utc, finished_at_utc,
+                    dataset_run_id, candidate_package_id, candidate_package_dir,
+                    sarimax_mae, sarimax_rmse, xgboost_mae, xgboost_rmse,
+                    challenger_mae, challenger_rmse, champion_mae, champion_rmse,
+                    eval_valid_n, covered_products_json, promotion_approved,
+                    promotion_reason, status, metrics_json, error_message
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    training_run_id,
+                    job_id,
+                    started_at_utc,
+                    finished_at_utc,
+                    dataset_run_id,
+                    candidate_package_id,
+                    candidate_package_dir,
+                    sarimax_mae,
+                    sarimax_rmse,
+                    xgboost_mae,
+                    xgboost_rmse,
+                    challenger_mae,
+                    challenger_rmse,
+                    champion_mae,
+                    champion_rmse,
+                    int(eval_valid_n),
+                    json.dumps(list(covered_products)),
+                    1 if promotion_approved else 0,
+                    promotion_reason,
+                    status,
+                    json.dumps(metrics, ensure_ascii=False) if metrics is not None else None,
+                    error_message,
+                ),
+            )
+        return training_run_id
+
+    def list_training_runs(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM training_run ORDER BY started_at_utc DESC, rowid DESC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["promotion_approved"] = bool(d.get("promotion_approved"))
+            d["covered_products"] = json.loads(d.get("covered_products_json") or "[]")
+            d["metrics"] = json.loads(d["metrics_json"]) if d.get("metrics_json") else None
+            out.append(d)
+        return out
+
+    def promote_model_registry_entry(
+        self,
+        *,
+        package_id: str,
+        package_version: str,
+        package_dir: str,
+        dataset_run_id: str,
+        manifest_sha256: str,
+        artifact_uri: str | None = None,
+        artifact_sha256: str | None = None,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        if artifact_uri is not None:
+            from petrotwin.monitoring.artifact_store import validate_credential_free_uri
+
+            validate_credential_free_uri(artifact_uri)
+        entry_id = f"reg-{uuid.uuid4().hex[:12]}"
+        promoted_at = _utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE model_registry SET role_state = 'archived' WHERE role_state = 'previous'"
+            )
+            conn.execute(
+                "UPDATE model_registry SET role_state = 'previous' WHERE role_state = 'active'"
+            )
+            conn.execute(
+                """
+                INSERT INTO model_registry (
+                    registry_entry_id, package_id, package_version, package_dir,
+                    artifact_uri, artifact_sha256,
+                    dataset_run_id, manifest_sha256, role_state, promoted_at_utc, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+                """,
+                (
+                    entry_id,
+                    package_id,
+                    package_version,
+                    package_dir,
+                    artifact_uri,
+                    artifact_sha256,
+                    dataset_run_id,
+                    manifest_sha256,
+                    promoted_at,
+                    notes,
+                ),
+            )
+        return {
+            "registry_entry_id": entry_id,
+            "package_id": package_id,
+            "package_version": package_version,
+            "package_dir": package_dir,
+            "artifact_uri": artifact_uri,
+            "artifact_sha256": artifact_sha256,
+            "dataset_run_id": dataset_run_id,
+            "manifest_sha256": manifest_sha256,
+            "role_state": "active",
+            "promoted_at_utc": promoted_at,
+            "notes": notes,
+        }
+
+    def get_active_model_registry_entry(self) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM model_registry
+                WHERE role_state = 'active'
+                ORDER BY promoted_at_utc DESC, rowid DESC
+                LIMIT 1
+                """
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def get_previous_model_registry_entry(self) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM model_registry
+                WHERE role_state = 'previous'
+                ORDER BY promoted_at_utc DESC, rowid DESC
+                LIMIT 1
+                """
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def rollback_model_registry(self, *, reason: str = "manual_rollback") -> dict[str, Any]:
+        with self._connect() as conn:
+            prev = conn.execute(
+                """
+                SELECT * FROM model_registry
+                WHERE role_state = 'previous'
+                ORDER BY promoted_at_utc DESC, rowid DESC
+                LIMIT 1
+                """
+            ).fetchone()
+            if prev is None:
+                raise RuntimeError("No previous model package available in persistent registry for rollback.")
+            conn.execute(
+                "UPDATE model_registry SET role_state = 'rolled_back' WHERE role_state = 'active'"
+            )
+            conn.execute(
+                "UPDATE model_registry SET role_state = 'active', notes = ? WHERE registry_entry_id = ?",
+                (f"rollback: {reason}", str(prev["registry_entry_id"])),
+            )
+            restored = dict(prev)
+            restored["role_state"] = "active"
+            return restored

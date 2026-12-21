@@ -58,7 +58,6 @@ def test_frontend_vercel_and_contract_integrity() -> None:
         '"market"',
         '"forecast"',
         '"bog"',
-        '"xai"',
         '"history"',
         '"reconciliation"',
         '"performance"',
@@ -67,9 +66,17 @@ def test_frontend_vercel_and_contract_integrity() -> None:
         '"health"',
     ):
         assert section_id in sidebar_tsx
+    assert '"xai"' not in sidebar_tsx
+    assert "XaiPanel" not in workspace_tsx
     assert "used_fallback" in workspace_tsx
     assert "FallbackBanner" in workspace_tsx
-    assert "StaleDataBanner" in workspace_tsx
+    assert "StaleDataBanner" not in workspace_tsx
+    assert "Click RUN FORECAST" not in workspace_tsx
+    assert "MarketTerminalView" in workspace_tsx
+    market_tsx = (fe / "src" / "components" / "MarketTerminalView.tsx").read_text(encoding="utf-8")
+    assert "Click RUN FORECAST" not in market_tsx
+    assert "PriceChart" in market_tsx
+    assert "ForecastExplanationPanel" in market_tsx
 
 
 def test_backend_request_id_cors_and_safe_500_without_traceback(monkeypatch) -> None:

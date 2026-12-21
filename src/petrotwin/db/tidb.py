@@ -10,8 +10,9 @@ from __future__ import annotations
 import json
 import os
 import ssl
+import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -163,6 +164,8 @@ def _normalize_scalar(value: Any) -> Any:
     if isinstance(value, Decimal):
         return float(value)
     if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
         return value.isoformat()
     return value
 
@@ -371,6 +374,40 @@ class TiDBForecastLogStore:
             rows = conn.execute(stmt, params).mappings().all()
         return [self._row_to_dict(r) for r in rows]
 
+    def list_latest_forecasts_per_product(
+        self,
+        *,
+        model_role: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Read-only SELECT of the single most recent persisted forecast_log row per product_id."""
+        where = "WHERE model_role = :model_role" if model_role else ""
+        params: dict[str, Any] = {"model_role": model_role} if model_role else {}
+        stmt = text(
+            f"""
+            SELECT *
+            FROM (
+                SELECT
+                    forecast_log.*,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY product_id
+                        ORDER BY forecasted_at_utc DESC, forecast_id DESC
+                    ) AS rn
+                FROM forecast_log
+                {where}
+            ) AS ranked
+            WHERE rn = 1
+            ORDER BY product_id ASC
+            """
+        )
+        with self.engine.connect() as conn:
+            rows = conn.execute(stmt, params).mappings().all()
+        result: list[dict[str, Any]] = []
+        for r in rows:
+            d = self._row_to_dict(r)
+            d.pop("rn", None)
+            result.append(d)
+        return result
+
     def get_pending_forecasts(self) -> list[dict[str, Any]]:
         return self.list_forecasts(status="pending_actual", limit=10000)
 
@@ -396,8 +433,9 @@ class TiDBForecastLogStore:
         abs_error: float,
         squared_error: float,
         pct_error: float | None,
-        reconciled_at_utc: str,
+        reconciled_at_utc: str | None = None,
     ) -> bool:
+        rec_ts = reconciled_at_utc or datetime.now(UTC).isoformat()
         stmt = text(
             """
             UPDATE forecast_log
@@ -421,7 +459,7 @@ class TiDBForecastLogStore:
                     "abs_error": float(abs_error),
                     "squared_error": float(squared_error),
                     "pct_error": float(pct_error) if pct_error is not None else None,
-                    "reconciled_at_utc": _to_mysql_datetime(reconciled_at_utc),
+                    "reconciled_at_utc": _to_mysql_datetime(rec_ts),
                     "forecast_id": str(forecast_id),
                 },
             )
@@ -430,8 +468,6 @@ class TiDBForecastLogStore:
     def log_reconciliation_run(
         self,
         *,
-        reconciliation_id: str,
-        reconciled_at_utc: str,
         matched_count: int,
         total_reconciled_count: int,
         mae: float | None,
@@ -440,7 +476,11 @@ class TiDBForecastLogStore:
         directional_accuracy: float | None,
         retrain_recommended: bool,
         notes: str | None = None,
-    ) -> None:
+        reconciliation_id: str | None = None,
+        reconciled_at_utc: str | None = None,
+    ) -> str:
+        rec_id = reconciliation_id or f"rec-{uuid.uuid4().hex[:12]}"
+        rec_ts = reconciled_at_utc or datetime.now(UTC).isoformat()
         stmt = text(
             """
             INSERT INTO forecast_reconciliation_run (
@@ -458,8 +498,8 @@ class TiDBForecastLogStore:
             conn.execute(
                 stmt,
                 {
-                    "reconciliation_id": reconciliation_id,
-                    "reconciled_at_utc": _to_mysql_datetime(reconciled_at_utc),
+                    "reconciliation_id": rec_id,
+                    "reconciled_at_utc": _to_mysql_datetime(rec_ts),
                     "matched_count": int(matched_count),
                     "total_reconciled_count": int(total_reconciled_count),
                     "mae": mae,
@@ -470,6 +510,7 @@ class TiDBForecastLogStore:
                     "notes": notes,
                 },
             )
+        return rec_id
 
     def list_reconciliation_runs(self, *, limit: int = 50) -> list[dict[str, Any]]:
         stmt = text(
@@ -695,6 +736,420 @@ class TiDBForecastLogStore:
                 }
             )
         return results
+
+    def get_latest_market_observations(self) -> dict[str, dict[str, Any]]:
+        """Read-only SELECT of latest observed Brent/FX rows from v_current_market_observation."""
+        stmt = text(
+            """
+            SELECT series_id, observation_date, value, unit_code, retrieved_at_utc
+            FROM (
+                SELECT
+                    series_id,
+                    observation_date,
+                    value,
+                    unit_code,
+                    retrieved_at_utc,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY series_id
+                        ORDER BY observation_date DESC, snapshot_id DESC
+                    ) AS rn
+                FROM v_current_market_observation
+                WHERE observation_status = 'observed'
+                  AND value IS NOT NULL
+            ) AS ranked
+            WHERE rn = 1
+            ORDER BY series_id ASC
+            """
+        )
+        with self.engine.connect() as conn:
+            rows = conn.execute(stmt).mappings().all()
+
+        results: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            obs_date_raw = _normalize_scalar(row["observation_date"])
+            obs_date_str = str(obs_date_raw).strip()[:10]
+            ret_raw = row.get("retrieved_at_utc")
+            retrieved_iso: str | None = None
+            if ret_raw is not None:
+                if isinstance(ret_raw, datetime):
+                    dt_ret = ret_raw if ret_raw.tzinfo is not None else ret_raw.replace(tzinfo=UTC)
+                    retrieved_iso = dt_ret.astimezone(UTC).isoformat()
+                else:
+                    retrieved_iso = str(ret_raw).strip() or None
+            series_id = str(row["series_id"])
+            results[series_id] = {
+                "series_id": series_id,
+                "observation_date": obs_date_str,
+                "value": float(_normalize_scalar(row["value"])),
+                "unit_code": str(row["unit_code"]),
+                "retrieved_at_utc": retrieved_iso,
+            }
+        return results
+
+    # --- Migration 006 Persistent MLOps (training_job, training_run, model_registry) ---
+
+    def enqueue_training_job(
+        self,
+        *,
+        event_fingerprint: str,
+        changed_sources: list[str],
+        dataset_run_id: str | None = None,
+        max_attempts: int = 3,
+    ) -> tuple[str, bool]:
+        """Idempotently enqueue a persistent training job keyed by event_fingerprint."""
+        now_mysql = _to_mysql_datetime(datetime.now(UTC).isoformat())
+        with self.engine.begin() as conn:
+            existing = conn.execute(
+                text("SELECT job_id FROM training_job WHERE event_fingerprint = :fp LIMIT 1"),
+                {"fp": str(event_fingerprint)},
+            ).mappings().first()
+            if existing is not None:
+                return str(existing["job_id"]), False
+
+            job_id = f"job-{uuid.uuid4().hex[:12]}"
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO training_job (
+                        job_id, event_fingerprint, changed_sources_json, dataset_run_id,
+                        status, attempt_count, max_attempts, created_at_utc
+                    ) VALUES (
+                        :job_id, :fp, :sources, :dataset_run_id,
+                        'queued', 0, :max_attempts, :created_at_utc
+                    )
+                    """
+                ),
+                {
+                    "job_id": job_id,
+                    "fp": str(event_fingerprint),
+                    "sources": json.dumps(sorted(set(changed_sources))),
+                    "dataset_run_id": dataset_run_id,
+                    "max_attempts": max(1, int(max_attempts)),
+                    "created_at_utc": now_mysql,
+                },
+            )
+            return job_id, True
+
+    def claim_next_training_job(
+        self,
+        *,
+        lock_owner: str,
+        recover_stale_running: bool = False,
+    ) -> dict[str, Any] | None:
+        """Atomically claim the oldest queued (or stale running on restart) training job."""
+        status_sql = "status IN ('queued', 'running')" if recover_stale_running else "status = 'queued'"
+        now_iso = datetime.now(UTC).isoformat()
+        with self.engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    f"""
+                    SELECT * FROM training_job
+                    WHERE {status_sql}
+                      AND attempt_count < max_attempts
+                    ORDER BY created_at_utc ASC, job_id ASC
+                    LIMIT 1
+                    """
+                )
+            ).mappings().first()
+            if row is None:
+                return None
+            new_attempts = int(row["attempt_count"]) + 1
+            res = conn.execute(
+                text(
+                    f"""
+                    UPDATE training_job
+                       SET status = 'running',
+                           attempt_count = :attempts,
+                           lock_owner = :owner,
+                           started_at_utc = :started_at
+                     WHERE job_id = :job_id
+                       AND {status_sql}
+                    """
+                ),
+                {
+                    "attempts": new_attempts,
+                    "owner": str(lock_owner),
+                    "started_at": _to_mysql_datetime(now_iso),
+                    "job_id": str(row["job_id"]),
+                },
+            )
+            if (res.rowcount or 0) == 0:
+                return None
+            d = {k: _normalize_scalar(v) for k, v in dict(row).items()}
+            d["status"] = "running"
+            d["attempt_count"] = new_attempts
+            d["lock_owner"] = str(lock_owner)
+            d["started_at_utc"] = now_iso
+            raw_src = d.get("changed_sources_json")
+            d["changed_sources"] = (
+                json.loads(raw_src) if isinstance(raw_src, str) else (raw_src or [])
+            )
+            return d
+
+    def update_training_job(
+        self,
+        *,
+        job_id: str,
+        status: str,
+        error_message: str | None = None,
+    ) -> None:
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    UPDATE training_job
+                       SET status = :status,
+                           finished_at_utc = :finished_at,
+                           error_message = :error_message
+                     WHERE job_id = :job_id
+                    """
+                ),
+                {
+                    "status": str(status),
+                    "finished_at": _to_mysql_datetime(datetime.now(UTC).isoformat()),
+                    "error_message": error_message,
+                    "job_id": str(job_id),
+                },
+            )
+
+    def list_training_jobs(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        with self.engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT * FROM training_job ORDER BY created_at_utc DESC, job_id DESC LIMIT :limit"
+                ),
+                {"limit": int(limit)},
+            ).mappings().all()
+        out = []
+        for r in rows:
+            d = {k: _normalize_scalar(v) for k, v in dict(r).items()}
+            raw_src = d.get("changed_sources_json")
+            d["changed_sources"] = (
+                json.loads(raw_src) if isinstance(raw_src, str) else (raw_src or [])
+            )
+            out.append(d)
+        return out
+
+    def record_training_run(
+        self,
+        *,
+        training_run_id: str,
+        job_id: str | None,
+        started_at_utc: str,
+        finished_at_utc: str | None,
+        dataset_run_id: str,
+        candidate_package_id: str,
+        candidate_package_dir: str,
+        sarimax_mae: float | None,
+        sarimax_rmse: float | None,
+        xgboost_mae: float | None,
+        xgboost_rmse: float | None,
+        challenger_mae: float | None,
+        challenger_rmse: float | None,
+        champion_mae: float | None,
+        champion_rmse: float | None,
+        eval_valid_n: int,
+        covered_products: list[str],
+        promotion_approved: bool,
+        promotion_reason: str | None,
+        status: str,
+        metrics: dict[str, Any] | None = None,
+        error_message: str | None = None,
+    ) -> str:
+        stmt = text(
+            """
+            INSERT INTO training_run (
+                training_run_id, job_id, started_at_utc, finished_at_utc,
+                dataset_run_id, candidate_package_id, candidate_package_dir,
+                sarimax_mae, sarimax_rmse, xgboost_mae, xgboost_rmse,
+                challenger_mae, challenger_rmse, champion_mae, champion_rmse,
+                eval_valid_n, covered_products_json, promotion_approved,
+                promotion_reason, status, metrics_json, error_message
+            ) VALUES (
+                :training_run_id, :job_id, :started_at_utc, :finished_at_utc,
+                :dataset_run_id, :candidate_package_id, :candidate_package_dir,
+                :sarimax_mae, :sarimax_rmse, :xgboost_mae, :xgboost_rmse,
+                :challenger_mae, :challenger_rmse, :champion_mae, :champion_rmse,
+                :eval_valid_n, :covered_products_json, :promotion_approved,
+                :promotion_reason, :status, :metrics_json, :error_message
+            )
+            """
+        )
+        with self.engine.begin() as conn:
+            conn.execute(
+                stmt,
+                {
+                    "training_run_id": training_run_id,
+                    "job_id": job_id,
+                    "started_at_utc": _to_mysql_datetime(started_at_utc),
+                    "finished_at_utc": _to_mysql_datetime(finished_at_utc),
+                    "dataset_run_id": dataset_run_id,
+                    "candidate_package_id": candidate_package_id,
+                    "candidate_package_dir": candidate_package_dir,
+                    "sarimax_mae": sarimax_mae,
+                    "sarimax_rmse": sarimax_rmse,
+                    "xgboost_mae": xgboost_mae,
+                    "xgboost_rmse": xgboost_rmse,
+                    "challenger_mae": challenger_mae,
+                    "challenger_rmse": challenger_rmse,
+                    "champion_mae": champion_mae,
+                    "champion_rmse": champion_rmse,
+                    "eval_valid_n": int(eval_valid_n),
+                    "covered_products_json": json.dumps(list(covered_products)),
+                    "promotion_approved": 1 if promotion_approved else 0,
+                    "promotion_reason": promotion_reason,
+                    "status": status,
+                    "metrics_json": _to_json_str(metrics),
+                    "error_message": error_message,
+                },
+            )
+        return training_run_id
+
+    def list_training_runs(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        with self.engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT * FROM training_run ORDER BY started_at_utc DESC, training_run_id DESC LIMIT :limit"
+                ),
+                {"limit": int(limit)},
+            ).mappings().all()
+        out = []
+        for r in rows:
+            d = {k: _normalize_scalar(v) for k, v in dict(r).items()}
+            d["promotion_approved"] = bool(d.get("promotion_approved"))
+            raw_cov = d.get("covered_products_json")
+            d["covered_products"] = (
+                json.loads(raw_cov) if isinstance(raw_cov, str) else (raw_cov or [])
+            )
+            raw_met = d.get("metrics_json")
+            d["metrics"] = json.loads(raw_met) if isinstance(raw_met, str) else raw_met
+            out.append(d)
+        return out
+
+    def promote_model_registry_entry(
+        self,
+        *,
+        package_id: str,
+        package_version: str,
+        package_dir: str,
+        dataset_run_id: str,
+        manifest_sha256: str,
+        artifact_uri: str | None = None,
+        artifact_sha256: str | None = None,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        if artifact_uri is not None:
+            from petrotwin.monitoring.artifact_store import validate_credential_free_uri
+
+            validate_credential_free_uri(artifact_uri)
+        entry_id = f"reg-{uuid.uuid4().hex[:12]}"
+        promoted_at = datetime.now(UTC).isoformat()
+        with self.engine.begin() as conn:
+            conn.execute(
+                text("UPDATE model_registry SET role_state = 'archived' WHERE role_state = 'previous'")
+            )
+            conn.execute(
+                text("UPDATE model_registry SET role_state = 'previous' WHERE role_state = 'active'")
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO model_registry (
+                        registry_entry_id, package_id, package_version, package_dir,
+                        artifact_uri, artifact_sha256,
+                        dataset_run_id, manifest_sha256, role_state, promoted_at_utc, notes
+                    ) VALUES (
+                        :entry_id, :package_id, :package_version, :package_dir,
+                        :artifact_uri, :artifact_sha256,
+                        :dataset_run_id, :manifest_sha256, 'active', :promoted_at, :notes
+                    )
+                    """
+                ),
+                {
+                    "entry_id": entry_id,
+                    "package_id": package_id,
+                    "package_version": package_version,
+                    "package_dir": package_dir,
+                    "artifact_uri": artifact_uri,
+                    "artifact_sha256": artifact_sha256,
+                    "dataset_run_id": dataset_run_id,
+                    "manifest_sha256": manifest_sha256,
+                    "promoted_at": _to_mysql_datetime(promoted_at),
+                    "notes": notes,
+                },
+            )
+        return {
+            "registry_entry_id": entry_id,
+            "package_id": package_id,
+            "package_version": package_version,
+            "package_dir": package_dir,
+            "artifact_uri": artifact_uri,
+            "artifact_sha256": artifact_sha256,
+            "dataset_run_id": dataset_run_id,
+            "manifest_sha256": manifest_sha256,
+            "role_state": "active",
+            "promoted_at_utc": promoted_at,
+            "notes": notes,
+        }
+
+    def get_active_model_registry_entry(self) -> dict[str, Any] | None:
+        with self.engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    """
+                    SELECT * FROM model_registry
+                    WHERE role_state = 'active'
+                    ORDER BY promoted_at_utc DESC, registry_entry_id DESC
+                    LIMIT 1
+                    """
+                )
+            ).mappings().first()
+        return {k: _normalize_scalar(v) for k, v in dict(row).items()} if row is not None else None
+
+    def get_previous_model_registry_entry(self) -> dict[str, Any] | None:
+        with self.engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    """
+                    SELECT * FROM model_registry
+                    WHERE role_state = 'previous'
+                    ORDER BY promoted_at_utc DESC, registry_entry_id DESC
+                    LIMIT 1
+                    """
+                )
+            ).mappings().first()
+        return {k: _normalize_scalar(v) for k, v in dict(row).items()} if row is not None else None
+
+    def rollback_model_registry(self, *, reason: str = "manual_rollback") -> dict[str, Any]:
+        with self.engine.begin() as conn:
+            prev = conn.execute(
+                text(
+                    """
+                    SELECT * FROM model_registry
+                    WHERE role_state = 'previous'
+                    ORDER BY promoted_at_utc DESC, registry_entry_id DESC
+                    LIMIT 1
+                    """
+                )
+            ).mappings().first()
+            if prev is None:
+                raise RuntimeError("No previous model package available in persistent registry for rollback.")
+            conn.execute(
+                text("UPDATE model_registry SET role_state = 'rolled_back' WHERE role_state = 'active'")
+            )
+            conn.execute(
+                text(
+                    """
+                    UPDATE model_registry
+                       SET role_state = 'active', notes = :notes
+                     WHERE registry_entry_id = :entry_id
+                    """
+                ),
+                {"notes": f"rollback: {reason}", "entry_id": str(prev["registry_entry_id"])},
+            )
+            restored = {k: _normalize_scalar(v) for k, v in dict(prev).items()}
+            restored["role_state"] = "active"
+            return restored
 
 
 def create_forecast_log_store(

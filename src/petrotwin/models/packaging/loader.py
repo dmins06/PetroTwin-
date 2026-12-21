@@ -16,6 +16,13 @@ from petrotwin.models.bog import (
     BOGScenarioEstimator,
 )
 
+from petrotwin.models.packaging.compatibility import (
+    CompatibilityProfile,
+    check_manifest_structure,
+    check_model_version,
+    check_profile_invariants,
+    resolve_profile,
+)
 from petrotwin.models.packaging.manifest import (
     SCHEMA_VERSION,
     read_json,
@@ -63,7 +70,7 @@ def _expected_role_spec(role: str, metadata: dict) -> tuple[type, str, str | Non
         family = metadata.get("model_family")
         if family not in FAMILY_TYPES:
             raise ValueError(f"Unsupported model family for {role}: {family}")
-        return FAMILY_TYPES[family], FAMILY_ARTIFACTS[family], FAMILY_VERSIONS[family]
+        return FAMILY_TYPES[family], FAMILY_ARTIFACTS[family], None
     if role == "bog_probability":
         return FIXED_MODEL_TYPES[role], FIXED_ARTIFACTS[role], None
     if role == "bog_scenario":
@@ -126,21 +133,19 @@ class LoadedModelPackage:
         return self.models[role]
 
 
-def validate_manifest(manifest: dict) -> None:
-    """Validate the supported development package."""
+def validate_manifest(manifest: dict) -> CompatibilityProfile:
+    """Validate a manifest against exactly one explicit compatibility profile.
+
+    Returns the resolved profile. Raises ``ValueError`` (``PackageCompatibilityError``)
+    for malformed manifests, unsupported identities/versions, or policy violations.
+    """
+
+    check_manifest_structure(manifest)
 
     if manifest.get("schema_version") != SCHEMA_VERSION:
 
         raise ValueError(
             "Unsupported manifest schema."
-        )
-
-    if manifest.get("package_status") != (
-        "development_candidate"
-    ):
-
-        raise ValueError(
-            "Unsupported package status."
         )
 
     if manifest.get("serialization") != "joblib":
@@ -149,17 +154,8 @@ def validate_manifest(manifest: dict) -> None:
             "Unsupported serialization method."
         )
 
-    if manifest.get("package_id") != "petrotwin-m4-v1":
-
-        raise ValueError(
-            "Unexpected package identifier."
-        )
-
-    if manifest.get("package_version") != "1.0.0":
-
-        raise ValueError(
-            "Unsupported package version."
-        )
+    # Identity + semantic version + package_status are resolved by an explicit profile
+    profile = resolve_profile(manifest)
 
     required_flags = {
         "final_test_locked": True,
@@ -180,31 +176,9 @@ def validate_manifest(manifest: dict) -> None:
                 f"Invalid manifest policy: {key}"
             )
 
-    dataset = manifest["dataset"]
+    check_profile_invariants(manifest, profile)
 
-    if dataset["training_cutoff_exclusive"] != (
-        "2026-01-01"
-    ):
-
-        raise ValueError(
-            "Unexpected training cutoff."
-        )
-
-    if dataset["training_scope"] != (
-        "full_development"
-    ):
-
-        raise ValueError(
-            "Unexpected training scope."
-        )
-
-    if manifest["training"]["training_n"] != 1148:
-
-        raise ValueError(
-            "Unexpected training row count."
-        )
-
-    if manifest["forecast"]["horizon"] != 1:
+    if manifest["forecast"].get("horizon") != 1:
 
         raise ValueError(
             "Unsupported forecast horizon."
@@ -234,7 +208,7 @@ def validate_manifest(manifest: dict) -> None:
 
         metadata = manifest["models"][role]
 
-        _, filename, expected_version = _expected_role_spec(role, metadata)
+        _, filename, _ = _expected_role_spec(role, metadata)
 
         if metadata.get("artifact") != filename:
 
@@ -248,15 +222,9 @@ def validate_manifest(manifest: dict) -> None:
                 f"Unfitted model declared: {role}"
             )
 
-        if expected_version is not None:
+        check_model_version(profile, role, metadata)
 
-            actual = metadata.get("model_version")
-
-            if actual != expected_version:
-
-                raise ValueError(
-                    f"Unexpected model version: {role}"
-                )
+    return profile
 
 
 def validate_loaded_model(
@@ -359,12 +327,17 @@ def load_model_package(
     *,
     trusted: bool = False,
     allow_unverified: bool = False,
+    expected_package_id: str | None = None,
+    expected_package_version: str | None = None,
 ) -> LoadedModelPackage:
 
     """Load a trusted package after integrity checks.
 
     Joblib is unsafe for untrusted serialized artifacts.
     Hash verification does not authenticate the publisher.
+
+    When ``expected_package_id`` / ``expected_package_version`` are provided (e.g. from the
+    persistent ``model_registry``), the manifest identity must match exactly.
     """
 
     if trusted is not True:
@@ -393,6 +366,21 @@ def load_model_package(
     manifest = read_json(manifest_path)
 
     validate_manifest(manifest)
+
+    if expected_package_id is not None and manifest["package_id"] != expected_package_id:
+        raise ValueError(
+            "Package identity mismatch: "
+            f"expected {expected_package_id!r}, found {manifest['package_id']!r}."
+        )
+    if (
+        expected_package_version is not None
+        and manifest["package_version"] != expected_package_version
+    ):
+        raise ValueError(
+            "Package version mismatch: "
+            f"expected {expected_package_version!r}, found {manifest['package_version']!r}."
+        )
+
     verification = manifest.get("verification", {})
 
     if not isinstance(verification, dict):

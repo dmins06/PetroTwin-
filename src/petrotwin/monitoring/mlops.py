@@ -276,9 +276,18 @@ class ModelPackageRegistry:
         return previous
 
 
-def compute_trigger_fingerprint(brent_fingerprint: str, fx_fingerprint: str) -> str:
-    """Compute a deterministic combined fingerprint for a (Brent, FX) market snapshot."""
-    return hashlib.sha256(f"{brent_fingerprint}|{fx_fingerprint}".encode()).hexdigest()[:16]
+def compute_trigger_fingerprint(
+    brent_fingerprint: str,
+    fx_fingerprint: str,
+    domestic_fingerprint: str = "",
+) -> str:
+    """Compute a deterministic combined fingerprint for a (Brent, FX[, COMECO]) snapshot."""
+    raw = (
+        f"{brent_fingerprint}|{fx_fingerprint}|{domestic_fingerprint}"
+        if domestic_fingerprint
+        else f"{brent_fingerprint}|{fx_fingerprint}"
+    )
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
@@ -291,13 +300,19 @@ class MarketSnapshot:
     fx_fingerprint: str
     trigger_fingerprint: str = ""
     captured_at_utc: str = field(default_factory=_utc_now_iso)
+    domestic_date: str | None = None
+    domestic_fingerprint: str = ""
 
     def __post_init__(self) -> None:
         if not self.trigger_fingerprint:
             object.__setattr__(
                 self,
                 "trigger_fingerprint",
-                compute_trigger_fingerprint(self.brent_fingerprint, self.fx_fingerprint),
+                compute_trigger_fingerprint(
+                    self.brent_fingerprint,
+                    self.fx_fingerprint,
+                    self.domestic_fingerprint,
+                ),
             )
 
 
@@ -358,11 +373,38 @@ def _latest_market_row_from_csv(path: Path, series_hint: str) -> tuple[str | Non
     return latest_date, latest_val, fingerprint
 
 
-class MarketChangeTrigger:
-    """Detect whether Brent or USD/VND changed since the last forecast run.
+def _latest_domestic_signature_from_csv(path: Path) -> tuple[str | None, str]:
+    """Extract latest valid COMECO domestic fuel effective date and deterministic fingerprint."""
+    if not path.exists():
+        return None, ""
+    df = pd.read_csv(path)
+    if df.empty or "effective_date" not in df.columns or "price_vnd_per_liter" not in df.columns:
+        return None, ""
+    work = df.copy()
+    work["_eff"] = pd.to_datetime(work["effective_date"], errors="coerce")
+    work["_price"] = pd.to_numeric(work["price_vnd_per_liter"], errors="coerce")
+    work = work.dropna(subset=["_eff", "_price"])
+    work = work[work["_price"] > 0]
+    if work.empty:
+        return None, ""
+    latest_eff = work["_eff"].max()
+    latest_date = latest_eff.strftime("%Y-%m-%d")
+    latest_rows = work[work["_eff"] == latest_eff].sort_values(
+        [c for c in ("product_name", "effective_time") if c in work.columns]
+    )
+    sig_parts = [
+        f"{r.get('product_name', '')}={float(r['_price']):.2f}"
+        for _, r in latest_rows.iterrows()
+    ]
+    raw_sig = f"domestic_fuel|{latest_date}|{'|'.join(sig_parts)}|{len(work)}"
+    return latest_date, hashlib.sha256(raw_sig.encode("utf-8")).hexdigest()[:16]
 
-    Triggers a new forecast if Brent changed, USD/VND changed, or both changed.
-    Skips forecasting when neither changed to prevent redundant forecast runs.
+
+class MarketChangeTrigger:
+    """Detect whether Brent, USD/VND, or COMECO domestic fuel changed since the last run.
+
+    Coalesces multiple changed sources arriving in the same batch into a single trigger decision
+    and skips unchanged/duplicate snapshots.
     """
 
     def __init__(
@@ -371,14 +413,21 @@ class MarketChangeTrigger:
         state_path: str | Path,
         brent_csv: str | Path,
         fx_csv: str | Path,
+        domestic_csv: str | Path | None = None,
     ) -> None:
         self.state_path = Path(state_path)
         self.brent_csv = Path(brent_csv)
         self.fx_csv = Path(fx_csv)
+        self.domestic_csv = Path(domestic_csv) if domestic_csv is not None else None
 
     def read_current_snapshot(self) -> MarketSnapshot:
         brent_date, brent_val, brent_fp = _latest_market_row_from_csv(self.brent_csv, "brent")
         fx_date, fx_val, fx_fp = _latest_market_row_from_csv(self.fx_csv, "fx")
+        dom_date, dom_fp = (
+            _latest_domestic_signature_from_csv(self.domestic_csv)
+            if self.domestic_csv is not None
+            else (None, "")
+        )
         return MarketSnapshot(
             brent_date=brent_date,
             brent_value=brent_val,
@@ -386,6 +435,8 @@ class MarketChangeTrigger:
             fx_date=fx_date,
             fx_value=fx_val,
             fx_fingerprint=fx_fp,
+            domestic_date=dom_date,
+            domestic_fingerprint=dom_fp,
         )
 
     def read_last_state(self) -> dict[str, Any] | None:
@@ -399,28 +450,36 @@ class MarketChangeTrigger:
         explicit_changed_sources: list[str] | None = None,
         force: bool = False,
     ) -> TriggerDecision:
-        """Decide whether a new forecast should be executed."""
+        """Decide whether a new forecast / retrain event should be executed."""
         snapshot = self.read_current_snapshot()
+        watched = ["brent", "fx"] + (["domestic_fuel"] if self.domestic_csv is not None else [])
+
         if force:
             return TriggerDecision(
                 should_trigger=True,
-                changed_sources=["brent", "fx"],
+                changed_sources=watched,
                 reason="forced_manual_trigger",
                 snapshot=snapshot,
             )
 
         last_state = self.read_last_state()
         if last_state is None:
-            snapshot_changed = ["brent", "fx"]
+            snapshot_changed = list(watched)
         else:
             snapshot_changed = []
             if last_state.get("brent_fingerprint") != snapshot.brent_fingerprint:
                 snapshot_changed.append("brent")
             if last_state.get("fx_fingerprint") != snapshot.fx_fingerprint:
                 snapshot_changed.append("fx")
+            if (
+                self.domestic_csv is not None
+                and snapshot.domestic_fingerprint
+                and last_state.get("domestic_fingerprint") != snapshot.domestic_fingerprint
+            ):
+                snapshot_changed.append("domestic_fuel")
 
         if explicit_changed_sources is not None:
-            relevant = sorted(set(explicit_changed_sources).intersection({"brent", "fx"}))
+            relevant = sorted(set(explicit_changed_sources).intersection(watched))
             if not relevant:
                 return TriggerDecision(
                     should_trigger=False,
@@ -451,7 +510,7 @@ class MarketChangeTrigger:
         if last_state is None:
             return TriggerDecision(
                 should_trigger=True,
-                changed_sources=["brent", "fx"],
+                changed_sources=list(watched),
                 reason="initial_forecast_run_no_prior_state",
                 snapshot=snapshot,
             )

@@ -43,6 +43,12 @@ HARDENING_005_INDEXES: list[tuple[str, str]] = [
     ("idx_forecast_log_horizon_model", "(horizon, model_version)"),
     ("idx_forecast_log_trigger_fp", "(trigger_fingerprint, product_id)"),
 ]
+# Safe idempotent columns for model_registry (ensures artifact_uri and artifact_sha256
+# exist whether 006 ran on a fresh DB, a pre-existing model_registry table, or via 007).
+ARTIFACT_REGISTRY_COLUMNS: list[tuple[str, str]] = [
+    ("artifact_uri", "VARCHAR(512) NULL AFTER package_dir"),
+    ("artifact_sha256", "CHAR(64) NULL AFTER artifact_uri"),
+]
 
 
 class MigrationChecksumError(RuntimeError):
@@ -141,6 +147,25 @@ def _apply_005_idempotent(conn: Connection, mig: MigrationFile) -> None:
             conn.execute(text(stmt))
 
 
+def _ensure_model_registry_artifact_columns(conn: Connection) -> None:
+    """Idempotently ensure artifact_uri and artifact_sha256 exist on model_registry."""
+    for col_name, col_def in ARTIFACT_REGISTRY_COLUMNS:
+        if not _column_exists(conn, "model_registry", col_name):
+            conn.execute(text(f"ALTER TABLE model_registry ADD COLUMN {col_name} {col_def}"))
+
+
+def _apply_006_idempotent(conn: Connection, mig: MigrationFile) -> None:
+    """Apply migration 006 safely on fresh DBs and DBs with a pre-existing model_registry."""
+    for stmt in split_sql_statements(mig.sql):
+        conn.execute(text(stmt))
+    _ensure_model_registry_artifact_columns(conn)
+
+
+def _apply_007_idempotent(conn: Connection, _mig: MigrationFile) -> None:
+    """Apply additive migration 007 idempotently (safe no-op if columns already exist)."""
+    _ensure_model_registry_artifact_columns(conn)
+
+
 def run_migrations(
     engine: Engine,
     *,
@@ -182,6 +207,10 @@ def run_migrations(
 
             if mig.version == "005":
                 _apply_005_idempotent(conn, mig)
+            elif mig.version == "006":
+                _apply_006_idempotent(conn, mig)
+            elif mig.version == "007":
+                _apply_007_idempotent(conn, mig)
             else:
                 for stmt in split_sql_statements(mig.sql):
                     conn.execute(text(stmt))
@@ -223,7 +252,36 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print migration plan without executing DDL statements.",
     )
+    parser.add_argument(
+        "--require-staging",
+        action="store_true",
+        help=(
+            "Enforce staging preflight guard (APP_ENV=staging, PETROTWIN_STAGING_CONFIRMED=true, "
+            "and verified staging PETROTWIN_DB_NAME) before opening any DB connection."
+        ),
+    )
     args = parser.parse_args(argv)
+
+    if args.require_staging:
+        from petrotwin.monitoring.staging_guard import (
+            StagingGuardError,
+            assert_staging_database_safe,
+        )
+
+        try:
+            assert_staging_database_safe()
+        except StagingGuardError as exc:
+            print(
+                json.dumps(
+                    {
+                        "status": "BLOCKED",
+                        "guard": "staging_database",
+                        "reason": str(exc),
+                    },
+                    indent=2,
+                )
+            )
+            return 2
 
     cfg = DatabaseConfig.from_env()
     if cfg is None:

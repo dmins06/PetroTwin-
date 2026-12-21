@@ -802,7 +802,16 @@ def test_current_repo_raw_datasets_validate_end_to_end_in_isolated_temp_dir(tmp_
 
     pvoil_oct29 = [r for r in panel if r["effective_at_local"] == "2026-10-29T15:00:00+07:00"]
     pvoil_nov05 = [r for r in panel if r["effective_at_local"] == "2026-11-05T15:00:00+07:00"]
-    assert len(pvoil_oct29) == 4
+    # On 2026-10-29, PVOIL raw data has an E5 > E10 inversion quarantined by M2 validation,
+    # leaving the 2 valid diesel products in the canonical panel.
+    assert len(pvoil_oct29) == 2
+    oct29_e5_e10_q = [
+        q
+        for q in bundle["outputs"]["quarantine.csv"]
+        if q["reason_code"] == "cross_product_price_inversion_e5_gt_e10"
+        and "2026-10-29T15:00:00+07:00" in q["raw_row_json"]
+    ]
+    assert len(oct29_e5_e10_q) == 2
     assert len(pvoil_nov05) == 4
     assert all(r["target_source_id"] == "pvoil" for r in pvoil_oct29 + pvoil_nov05)
     assert quality["source_checks"]["brent"]["rows_canonical"] >= 2146

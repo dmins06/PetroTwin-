@@ -421,6 +421,17 @@ def validate_bundle(bundle: dict[str, Any]) -> None:
         raise LoadError("fund annotation rows differ from manifest")
     annotation_keys: set[tuple[str, str]] = set()
     fuel_keys = {(r["product_id"], r["source_record_date"]) for r in fuel}
+    quarantined_fuel_keys: set[tuple[str, str]] = set()
+    for q_row in quarantine:
+        try:
+            q_raw = json.loads(q_row.get("raw_row_json") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if isinstance(q_raw, dict) and q_raw.get("product_id") and q_raw.get("source_record_date"):
+            quarantined_fuel_keys.add(
+                (str(q_raw["product_id"]), str(q_raw["source_record_date"]))
+            )
+    valid_annotation_keys = fuel_keys | quarantined_fuel_keys
     for index, row in enumerate(annotations, start=2):
         pid = _nonempty(row.get("product_id"), "product_id", index)
         if pid not in KNOWN_PRODUCTS:
@@ -433,7 +444,7 @@ def validate_bundle(bundle: dict[str, Any]) -> None:
         amount = _decimal(row.get("amount"))
         if amount is None or amount < 0 or (row.get("unit") or "").strip() not in {"VND/kg", "VND/liter"}:
             raise LoadError(f"annotation row {index}: invalid amount or unit")
-        if not (row.get("source_url") or "").startswith("https://") or key not in fuel_keys:
+        if not (row.get("source_url") or "").startswith("https://") or key not in valid_annotation_keys:
             raise LoadError(f"annotation row {index}: invalid evidence URL or orphan key")
 
     published_at = bundle.get("published_at_utc")

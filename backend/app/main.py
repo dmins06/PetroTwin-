@@ -192,12 +192,19 @@ def create_app(service: PetroTwinForecastService | None = None) -> FastAPI:
             trigger_source=payload.trigger_source,
         )
 
+    @app.get("/api/v1/forecasts/latest", tags=["Forecast"])
+    def latest_forecasts(
+        request: Request,
+        model_role: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        return _get_service(request).get_latest_forecasts(model_role=model_role)
+
     @app.get("/api/v1/forecasts/history", tags=["Forecast"])
     def forecast_history(
         request: Request,
         product_id: str | None = Query(default=None),
-        limit: int = Query(default=100, ge=1, le=1000),
-        official_tail: int = Query(default=40, ge=5, le=200),
+        limit: int = Query(default=500, ge=1, le=5000),
+        official_tail: int = Query(default=500, ge=5, le=2000),
     ) -> dict[str, Any]:
         return _get_service(request).get_forecast_history(
             product_id=product_id, limit=limit, official_tail=official_tail

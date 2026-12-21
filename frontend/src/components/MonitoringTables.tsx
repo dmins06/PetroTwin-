@@ -211,7 +211,6 @@ export function SystemHealthView({
     ["Primary Model", health?.primary_model_version ?? "—"],
     ["Backup Model", health?.backup_model_version ?? "—"],
     ["Dataset Run ID", health?.dataset_run_id ?? "—"],
-    ["Any Data Stale", String(health?.any_data_stale ?? "—")],
     ["Last Checked (UTC)", health?.checked_at_utc ?? "—"],
     ["Registry Load Error", statusData?.load_error ?? "None"],
   ];

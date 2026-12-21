@@ -68,41 +68,26 @@ export interface BogProbabilityResult {
   provisional_note: string;
 }
 
-export interface TopDriver {
-  group: string;
-  contribution_vnd: number;
-}
-
-export interface FeatureContribution {
+export interface ShapFeatureContribution {
   feature_name: string;
   feature_group: string;
   shap_value: number;
+  abs_shap_value: number;
+  direction: string;
 }
 
-export interface SpecificationStatus {
-  original_verified_questions: string[];
-  supplementary_questions: string[];
-  verified_questions: string[];
-  unresolved_questions: string[];
-  verified_count: number;
-  unresolved_count: number;
-  q6_spec_source: string;
-  q6_spec_doc: string;
-  t33_completion_status: string;
-}
-
-export interface ExplanationResult {
+export interface ExplanationPayload {
   status: "available" | "unavailable";
   unavailable_reason: string | null;
-  causal_interpretation: boolean;
-  explainer_model: string;
+  explainer_model: string | null;
   base_value: number | null;
   y_pred_explained: number | null;
-  top_driver: TopDriver | null;
+  top_driver: string | null;
   contributions_vnd: Record<string, number>;
-  top_features: FeatureContribution[];
-  specification_status: SpecificationStatus;
+  top_features: ShapFeatureContribution[];
+  specification_status: Record<string, unknown>;
   answers: Record<string, string>;
+  causal_interpretation: boolean;
 }
 
 export interface ProductForecastItem {
@@ -118,7 +103,7 @@ export interface ProductForecastItem {
   scenario_no_bog: ScenarioNoBog;
   scenario_with_bog: ScenarioWithBog;
   bog_probability: BogProbabilityResult;
-  explanation: ExplanationResult;
+  explanation?: ExplanationPayload | null;
 }
 
 export interface ForecastRequest {
@@ -143,9 +128,27 @@ export interface ForecastResponse {
   model_role: string;
   model_version: string;
   dataset_run_id: string;
-  execution_duration_ms: number;
+  execution_duration_ms?: number;
   disclaimer: string;
-  inputs_used: Record<string, unknown>;
+  inputs_used?: Record<string, unknown>;
+  forecasts: ProductForecastItem[];
+}
+
+export interface LatestForecastsResponse {
+  available: boolean;
+  source: string;
+  batch_id?: string;
+  latest_forecasted_at_utc: string | null;
+  forecasted_at_utc?: string;
+  age_hours: number | null;
+  timezone?: string;
+  currency?: string;
+  package_id?: string | null;
+  package_version?: string | null;
+  model_role: string | null;
+  model_version?: string;
+  dataset_run_id?: string | null;
+  disclaimer: string;
   forecasts: ProductForecastItem[];
 }
 
@@ -179,10 +182,10 @@ export interface LoggedForecastRow {
   scenario_delta?: number | null;
   bog_probability: number | null;
   bog_predicted_label?: string | null;
-  explanation?: ExplanationResult | null;
   actual_price: number | null;
   abs_error: number | null;
   status: string;
+  explanation?: ExplanationPayload | null;
 }
 
 export interface ForecastHistoryResponse {

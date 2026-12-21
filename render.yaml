@@ -34,3 +34,15 @@ services:
         value: "true"
       - key: PETROTWIN_DB_SSL_CA
         value: "/etc/ssl/certs/ca-certificates.crt"
+      - key: PETROTWIN_ARTIFACT_BUCKET
+        sync: false
+      - key: PETROTWIN_ARTIFACT_ENDPOINT_URL
+        sync: false
+      - key: PETROTWIN_ARTIFACT_REGION
+        value: "auto"
+      - key: PETROTWIN_ARTIFACT_PREFIX
+        value: "models"
+      - key: PETROTWIN_ARTIFACT_ACCESS_KEY_ID
+        sync: false
+      - key: PETROTWIN_ARTIFACT_SECRET_ACCESS_KEY
+        sync: false

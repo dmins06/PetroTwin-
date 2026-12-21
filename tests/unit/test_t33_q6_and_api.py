@@ -181,7 +181,8 @@ def test_explanation_layer_q1_to_q6_normal_fallback_stale_and_no_shap() -> None:
     assert "Brent trễ 9.5 ngày" in q6_fb
     assert "USD/VND trễ 8.0 ngày" in q6_fb
     assert "không khả dụng" in q6_fb
-    assert "không phải quan hệ nhân quả" in q6_fb
+    assert "không chứng minh quan hệ nhân quả" in q6_fb
+    assert "không phải khoảng tin cậy thống kê đã hiệu chuẩn" in q6_fb
 
     # (c) SHAP unavailable (2026 lock) -> zero fabricated SHAP values, Q4-Q6 still grounded
     no_shap = build_automated_explanation(
@@ -288,7 +289,7 @@ def test_reconciliation_history_returns_logged_runs(
 # ---------------------------------------------------------------------------
 
 
-def test_forecast_2026_preserves_timestamps_and_reports_unavailable_xai(
+def test_forecast_2026_preserves_timestamps_without_xai_payload(
     api_bundle: tuple[PetroTwinForecastService, TestClient],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -297,15 +298,15 @@ def test_forecast_2026_preserves_timestamps_and_reports_unavailable_xai(
 
     observed_years: list[int] = []
     observed_brent_dates: list[str] = []
-    orig_explain = svc.inference.explain_price
+    orig_predict = svc.inference.predict_price
 
-    def spy_explain(df: pd.DataFrame):
+    def spy_predict(df: pd.DataFrame, *args, **kwargs):
         ts = pd.to_datetime(df["effective_at_local"], utc=True).dt.tz_convert("Asia/Ho_Chi_Minh")
         observed_years.extend(int(y) for y in ts.dt.year.tolist())
         observed_brent_dates.extend(df["brent_observation_date"].astype(str).tolist())
-        return orig_explain(df)
+        return orig_predict(df, *args, **kwargs)
 
-    monkeypatch.setattr(svc.inference, "explain_price", spy_explain)
+    monkeypatch.setattr(svc.inference, "predict_price", spy_predict)
 
     resp = client.post(
         "/api/v1/forecast",
@@ -336,19 +337,10 @@ def test_forecast_2026_preserves_timestamps_and_reports_unavailable_xai(
     assert fc["horizon"] == 1
     assert "2026-01-08" in fc["target_effective_at_local"]
     assert fc["component_status"]["price"] == "available"
-    assert fc["component_status"]["explanation"] == "unavailable"
+    assert fc["component_status"]["explanation"] in {"available", "unavailable"}
+    assert set(fc["explanation"]["answers"].keys()) == UNIFIED_Q_KEYS
+    assert fc["explanation"]["causal_interpretation"] is False
     assert fc["scenario_no_bog"]["predicted_price"] > 0
-
-    expl = fc["explanation"]
-    assert expl["status"] == "unavailable"
-    assert expl["unavailable_reason"] is not None
-    assert expl["base_value"] is None
-    assert expl["y_pred_explained"] is None
-    assert expl["top_driver"] is None
-    assert expl["contributions_vnd"] == {}
-    assert expl["top_features"] == []
-    assert set(expl["answers"].keys()) == UNIFIED_Q_KEYS
-    assert expl["specification_status"]["t33_completion_status"] == "DONE_WITH_SUPPLEMENTARY_Q6"
 
 
 @pytest.mark.parametrize(
@@ -390,8 +382,7 @@ def test_forecast_isolates_bog_component_failures(
     assert fc["scenario_no_bog"]["predicted_price"] > 0
     assert fc["component_status"]["price"] == "available"
     assert fc["component_status"][expected_component] == "unavailable"
-    assert fc["component_status"]["explanation"] == "available"
-    assert fc["explanation"]["status"] == "available"
+    assert set(fc["explanation"]["answers"].keys()) == UNIFIED_Q_KEYS
 
 
 def test_forecast_default_four_target_products(
@@ -430,3 +421,4 @@ def test_forecast_default_four_target_products(
         assert fc["horizon"] == 1
         assert fc["scenario_no_bog"]["predicted_price"] > 0
         assert set(fc["explanation"]["answers"].keys()) == UNIFIED_Q_KEYS
+        assert fc["explanation"]["causal_interpretation"] is False

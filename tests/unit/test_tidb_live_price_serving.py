@@ -111,6 +111,75 @@ def _create_emulated_tidb_engine_with_views(*, populate: bool = True):
         conn.execute(
             text(
                 """
+                CREATE TABLE training_job (
+                    job_id TEXT PRIMARY KEY,
+                    event_fingerprint TEXT NOT NULL UNIQUE,
+                    changed_sources_json TEXT NOT NULL,
+                    dataset_run_id TEXT NULL,
+                    status TEXT NOT NULL DEFAULT 'queued',
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 3,
+                    lock_owner TEXT NULL,
+                    created_at_utc TEXT NOT NULL,
+                    started_at_utc TEXT NULL,
+                    finished_at_utc TEXT NULL,
+                    error_message TEXT NULL
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE training_run (
+                    training_run_id TEXT PRIMARY KEY,
+                    job_id TEXT NULL,
+                    started_at_utc TEXT NOT NULL,
+                    finished_at_utc TEXT NULL,
+                    dataset_run_id TEXT NOT NULL,
+                    candidate_package_id TEXT NOT NULL,
+                    candidate_package_dir TEXT NOT NULL,
+                    sarimax_mae REAL NULL,
+                    sarimax_rmse REAL NULL,
+                    xgboost_mae REAL NULL,
+                    xgboost_rmse REAL NULL,
+                    challenger_mae REAL NULL,
+                    challenger_rmse REAL NULL,
+                    champion_mae REAL NULL,
+                    champion_rmse REAL NULL,
+                    eval_valid_n INTEGER NOT NULL DEFAULT 0,
+                    covered_products_json TEXT NOT NULL,
+                    promotion_approved INTEGER NOT NULL DEFAULT 0,
+                    promotion_reason TEXT NULL,
+                    status TEXT NOT NULL,
+                    metrics_json TEXT NULL,
+                    error_message TEXT NULL
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE model_registry (
+                    registry_entry_id TEXT PRIMARY KEY,
+                    package_id TEXT NOT NULL,
+                    package_version TEXT NOT NULL,
+                    package_dir TEXT NOT NULL,
+                    artifact_uri TEXT NULL,
+                    artifact_sha256 TEXT NULL,
+                    dataset_run_id TEXT NOT NULL,
+                    manifest_sha256 TEXT NOT NULL,
+                    role_state TEXT NOT NULL,
+                    promoted_at_utc TEXT NOT NULL,
+                    notes TEXT NULL
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
                 CREATE TABLE dataset_current_pointer (
                     singleton_id INTEGER PRIMARY KEY,
                     run_id TEXT NOT NULL,
@@ -157,6 +226,23 @@ def _create_emulated_tidb_engine_with_views(*, populate: bool = True):
         conn.execute(
             text(
                 """
+                CREATE TABLE market_observation (
+                    run_id TEXT NOT NULL,
+                    series_id TEXT NOT NULL,
+                    observation_date TEXT NOT NULL,
+                    snapshot_id TEXT NOT NULL,
+                    value REAL NULL,
+                    unit_code TEXT NOT NULL,
+                    observation_status TEXT NOT NULL,
+                    retrieved_at_utc TEXT NULL,
+                    PRIMARY KEY (run_id, series_id, observation_date, snapshot_id)
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
                 CREATE VIEW v_current_fuel_price_observation AS
                 SELECT o.*
                 FROM fuel_price_observation o
@@ -173,6 +259,17 @@ def _create_emulated_tidb_engine_with_views(*, populate: bool = True):
                 FROM fuel_market_panel p
                 JOIN dataset_current_pointer c
                   ON c.singleton_id = 1 AND c.run_id = p.run_id
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE VIEW v_current_market_observation AS
+                SELECT m.*
+                FROM market_observation m
+                JOIN dataset_current_pointer c
+                  ON c.singleton_id = 1 AND c.run_id = m.run_id
                 """
             )
         )
@@ -227,6 +324,20 @@ def _create_emulated_tidb_engine_with_views(*, populate: bool = True):
                     """
                 )
             )
+            # Market observations (including an old run and an explicit 'missing' Brent row)
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO market_observation
+                        (run_id, series_id, observation_date, snapshot_id, value, unit_code, observation_status, retrieved_at_utc)
+                    VALUES
+                        ('run-old-20261022',     'brent_dated_usd_bbl',   '2026-10-20', 'snap-old', 65.00,   'USD/bbl', 'observed', '2026-10-21T03:00:00Z'),
+                        ('run-current-20261203', 'brent_dated_usd_bbl',   '2026-12-06', 'snap-m1',  78.45,   'USD/bbl', 'observed', '2026-12-07T03:00:00Z'),
+                        ('run-current-20261203', 'brent_dated_usd_bbl',   '2026-12-07', 'snap-m2',  NULL,    'USD/bbl', 'missing',  '2026-12-08T03:00:00Z'),
+                        ('run-current-20261203', 'usd_vnd_sbv_reference', '2026-12-07', 'snap-m1',  25695.0, 'VND/USD', 'observed', '2026-12-07T11:52:16Z')
+                    """
+                )
+            )
 
     return engine
 
@@ -258,6 +369,12 @@ def test_tidb_products_history_freshness_and_forecast_use_current_views(tmp_path
         for pid in ("gasoline_e10_ron95_iii", "gasoline_e5_ron92_ii", "diesel_0001s_v", "diesel_005s_ii"):
             assert products_by_id[pid]["unit_code"] == "VND/liter"
             assert products_by_id[pid]["latest_effective_at_local"] == "2026-12-03T15:00:00+07:00"
+        # latest_market comes from TiDB v_current_market_observation (ignoring 'missing' rows)
+        latest_market = prod_resp.json()["latest_market"]
+        assert latest_market["brent_usd_per_barrel"] == 78.45
+        assert latest_market["brent_observation_date"] == "2026-12-06"
+        assert latest_market["usd_vnd_rate"] == 25695.0
+        assert latest_market["fx_observation_date"] == "2026-12-07"
 
         # 2. /api/v1/forecasts/history uses TiDB actuals + exact snapshot-keyed Brent/FX join
         hist_e5 = client.get("/api/v1/forecasts/history", params={"product_id": "gasoline_e5_ron92_ii"})
@@ -282,29 +399,39 @@ def test_tidb_products_history_freshness_and_forecast_use_current_views(tmp_path
         assert actuals_d[0]["brent_usd_per_barrel"] is None
         assert actuals_d[0]["usd_vnd_rate"] is None
 
-        # 3. Domestic fuel freshness comes from TiDB latest effective date, not old CSV
+        # 3. Domestic, Brent, and FX freshness come from TiDB current views, not old CSVs
         freshness = svc.get_freshness()
         dom = freshness["sources"]["domestic_fuel"]
+        brent_f = freshness["sources"]["brent"]
+        fx_f = freshness["sources"]["fx"]
         assert dom["latest_date"] == "2026-12-03"
         assert dom["status"] in {"fresh", "stale"}
+        assert brent_f["latest_date"] == "2026-12-06"
+        assert brent_f["ingested_at_utc"] == "2026-12-07T03:00:00Z"
+        assert fx_f["latest_date"] == "2026-12-07"
+        assert fx_f["ingested_at_utc"] == "2026-12-07T11:52:16Z"
 
         status_resp = client.get("/status")
         assert status_resp.status_code == 200
-        assert status_resp.json()["freshness"]["sources"]["domestic_fuel"]["latest_date"] == "2026-12-03"
+        status_sources = status_resp.json()["freshness"]["sources"]
+        assert status_sources["domestic_fuel"]["latest_date"] == "2026-12-03"
+        assert status_sources["brent"]["latest_date"] == "2026-12-06"
+        assert status_sources["fx"]["latest_date"] == "2026-12-07"
 
-        # 4. /api/v1/forecast uses latest_domestic_price from TiDB current view
+        # 4. /api/v1/forecast without explicit Brent/FX uses TiDB v_current_market_observation
         fc_resp = client.post(
             "/api/v1/forecast",
             json={
                 "product_ids": ["gasoline_e10_ron95_iii", "gasoline_e5_ron92_ii", "diesel_0001s_v", "diesel_005s_ii"],
-                "brent_usd_per_barrel": 74.8,
-                "brent_observation_date": "2026-12-02",
-                "usd_vnd_rate": 25420.0,
-                "fx_observation_date": "2026-12-02",
                 "persist_to_log": True,
             },
         )
         assert fc_resp.status_code == 200
+        inputs_used = fc_resp.json()["inputs_used"]
+        assert inputs_used["brent_usd_per_barrel"] == 78.45
+        assert inputs_used["brent_observation_date"] == "2026-12-06"
+        assert inputs_used["usd_vnd_rate"] == 25695.0
+        assert inputs_used["fx_observation_date"] == "2026-12-07"
         fc_by_id = {f["product_id"]: f for f in fc_resp.json()["forecasts"]}
         assert fc_by_id["gasoline_e10_ron95_iii"]["latest_domestic_price"] == 18580.0
         assert fc_by_id["gasoline_e5_ron92_ii"]["latest_domestic_price"] == 17840.0
@@ -360,7 +487,10 @@ def test_tidb_empty_view_returns_service_error_without_csv_fallback(tmp_path: Pa
             assert resp.status_code == 503, f"Expected 503 for {method} {path}, got {resp.status_code}"
             body = resp.json()
             assert body["error"]["code"] == "SERVICE_UNAVAILABLE"
-            assert "v_current_fuel_price_observation" in body["error"]["message"]
+            assert (
+                "v_current_fuel_price_observation" in body["error"]["message"]
+                or "v_current_market_observation" in body["error"]["message"]
+            )
             assert "2026-10-22" not in resp.text
     finally:
         svc.close()
@@ -379,6 +509,7 @@ def test_tidb_query_error_returns_service_error_without_csv_fallback_or_secrets(
             patch.object(svc.store, "list_latest_domestic_prices", side_effect=err),
             patch.object(svc.store, "get_latest_domestic_effective_at", side_effect=err),
             patch.object(svc.store, "list_current_domestic_observations", side_effect=err),
+            patch.object(svc.store, "get_latest_market_observations", side_effect=err),
         ):
             for method, path, kwargs in (
                 ("GET", "/api/v1/products", {}),

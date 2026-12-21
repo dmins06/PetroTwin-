@@ -296,7 +296,7 @@ def test_tidb_forecast_log_store_crud_reconcile_and_pipeline_log() -> None:
 
 def test_discover_migrations_order_and_runner_idempotency(tmp_path: Path) -> None:
     repo_migs = discover_migrations("database/mysql")
-    assert [m.version for m in repo_migs] == ["001", "002", "003", "004", "005"]
+    assert [m.version for m in repo_migs] == ["001", "002", "003", "004", "005", "006", "007"]
     assert all(len(split_sql_statements(m.sql)) >= 1 for m in repo_migs)
 
     # Test idempotent tracking + checksum drift guard against mock SQLAlchemy engine

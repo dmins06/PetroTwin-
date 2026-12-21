@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -304,6 +304,74 @@ def compute_live_monitoring_metrics(
     }
 
 
+def _count_trading_days_between(obs_date: date, ref_date: date) -> int:
+    """Count weekday trading sessions (Mon-Fri) strictly after `obs_date` up to `ref_date`."""
+    if ref_date <= obs_date:
+        return 0
+    total_days = (ref_date - obs_date).days
+    full_weeks, rem_days = divmod(total_days, 7)
+    trading_days = full_weeks * 5
+    start_wd = obs_date.weekday()  # Mon=0 .. Sun=6
+    for offset in range(1, rem_days + 1):
+        if (start_wd + offset) % 7 < 5:
+            trading_days += 1
+    return trading_days
+
+
+def _build_override_freshness_entry(
+    *,
+    latest_override: datetime | str | None,
+    max_age: int,
+    now_utc: datetime,
+    ingested_at_utc: str | None = None,
+    use_trading_days: bool = False,
+    source_origin: str = "override",
+) -> dict[str, Any]:
+    """Compute a source freshness record from an explicit DB timestamp/date override."""
+    if latest_override is None:
+        entry: dict[str, Any] = {
+            "status": "empty",
+            "latest_date": None,
+            "age_days": None,
+            "trading_days_age": None,
+            "age_basis": "trading_days" if use_trading_days else "calendar_days",
+            "max_age_days": max_age,
+            "stale": True,
+            "source_origin": source_origin,
+        }
+        if ingested_at_utc is not None:
+            entry["ingested_at_utc"] = ingested_at_utc
+        return entry
+
+    if isinstance(latest_override, datetime):
+        latest_dt = latest_override
+    else:
+        latest_dt = datetime.fromisoformat(str(latest_override).strip())
+    latest_utc = (
+        latest_dt.astimezone(UTC) if latest_dt.tzinfo is not None else latest_dt.replace(tzinfo=UTC)
+    )
+    age_days = round((now_utc - latest_utc).total_seconds() / 86400.0, 2)
+    trading_days_age = (
+        _count_trading_days_between(latest_utc.date(), now_utc.date())
+        if use_trading_days
+        else None
+    )
+    stale = (trading_days_age > max_age) if trading_days_age is not None else (age_days > max_age)
+    entry = {
+        "status": "stale" if stale else "fresh",
+        "latest_date": latest_dt.strftime("%Y-%m-%d"),
+        "age_days": age_days,
+        "trading_days_age": trading_days_age,
+        "age_basis": "trading_days" if use_trading_days else "calendar_days",
+        "max_age_days": max_age,
+        "stale": stale,
+        "source_origin": source_origin,
+    }
+    if ingested_at_utc is not None:
+        entry["ingested_at_utc"] = ingested_at_utc
+    return entry
+
+
 def compute_data_freshness(
     *,
     brent_csv: str | Path = "data/raw/brent_crude_prices.csv",
@@ -315,56 +383,63 @@ def compute_data_freshness(
     reference_now_utc: datetime | None = None,
     domestic_latest_override: datetime | str | None = None,
     use_domestic_override: bool = False,
+    domestic_source_origin: str | None = None,
+    brent_latest_override: datetime | str | None = None,
+    use_brent_override: bool = False,
+    brent_ingested_at_utc: str | None = None,
+    brent_source_origin: str | None = None,
+    fx_latest_override: datetime | str | None = None,
+    use_fx_override: bool = False,
+    fx_ingested_at_utc: str | None = None,
+    fx_source_origin: str | None = None,
 ) -> dict[str, Any]:
-    """Inspect latest observation dates and staleness flags for all input sources."""
+    """Inspect latest observation dates and staleness flags for all input sources.
+
+    Brent and USD/VND staleness is evaluated in valid weekday trading days (Mon-Fri) so
+    weekends do not trigger false-positive stale alerts while genuinely stale feeds
+    (exceeding `max_age_days` trading days) still warn honestly.
+    """
     now = reference_now_utc or datetime.now(UTC)
     sources = [
-        ("brent", Path(brent_csv), brent_max_age_days),
-        ("fx", Path(fx_csv), fx_max_age_days),
-        ("domestic_fuel", Path(domestic_csv), domestic_max_age_days),
+        ("brent", Path(brent_csv), brent_max_age_days, True),
+        ("fx", Path(fx_csv), fx_max_age_days, True),
+        ("domestic_fuel", Path(domestic_csv), domestic_max_age_days, False),
     ]
+    overrides: dict[str, tuple[bool, datetime | str | None, str | None, str | None]] = {
+        "brent": (use_brent_override, brent_latest_override, brent_ingested_at_utc, brent_source_origin),
+        "fx": (use_fx_override, fx_latest_override, fx_ingested_at_utc, fx_source_origin),
+        "domestic_fuel": (use_domestic_override, domestic_latest_override, None, domestic_source_origin),
+    }
     report: dict[str, Any] = {"checked_at_utc": now.isoformat(), "sources": {}, "any_stale": False}
 
-    for name, path, max_age in sources:
-        if name == "domestic_fuel" and use_domestic_override:
-            if domestic_latest_override is None:
-                report["sources"][name] = {
-                    "status": "empty",
-                    "latest_date": None,
-                    "age_days": None,
-                    "max_age_days": max_age,
-                    "stale": True,
-                }
-                report["any_stale"] = True
-                continue
-
-            if isinstance(domestic_latest_override, datetime):
-                latest_dt = domestic_latest_override
-            else:
-                latest_dt = datetime.fromisoformat(str(domestic_latest_override).strip())
-            latest_utc = (
-                latest_dt.astimezone(UTC) if latest_dt.tzinfo is not None else latest_dt.replace(tzinfo=UTC)
+    for name, path, max_age, use_trading_days in sources:
+        use_override, override_val, ingested_val, origin_override = overrides[name]
+        if use_override:
+            entry = _build_override_freshness_entry(
+                latest_override=override_val,
+                max_age=max_age,
+                now_utc=now,
+                ingested_at_utc=ingested_val,
+                use_trading_days=use_trading_days,
+                source_origin=origin_override or "tidb:view",
             )
-            age_days = round((now - latest_utc).total_seconds() / 86400.0, 2)
-            stale = age_days > max_age
-            report["sources"][name] = {
-                "status": "stale" if stale else "fresh",
-                "latest_date": latest_dt.strftime("%Y-%m-%d"),
-                "age_days": age_days,
-                "max_age_days": max_age,
-                "stale": stale,
-            }
-            if stale:
+            report["sources"][name] = entry
+            if entry["stale"]:
                 report["any_stale"] = True
             continue
 
+        origin_label = origin_override or f"csv:{path.name}"
         if not path.exists():
             report["sources"][name] = {
                 "status": "missing",
                 "latest_date": None,
                 "age_days": None,
+                "trading_days_age": None,
+                "age_basis": "trading_days" if use_trading_days else "calendar_days",
                 "max_age_days": max_age,
                 "stale": True,
+                "ingested_at_utc": None,
+                "source_origin": origin_label,
             }
             report["any_stale"] = True
             continue
@@ -391,21 +466,43 @@ def compute_data_freshness(
                 "status": "empty",
                 "latest_date": None,
                 "age_days": None,
+                "trading_days_age": None,
+                "age_basis": "trading_days" if use_trading_days else "calendar_days",
                 "max_age_days": max_age,
                 "stale": True,
+                "ingested_at_utc": None,
+                "source_origin": origin_label,
             }
             report["any_stale"] = True
             continue
 
         latest = parsed.max()
+        ingested_at_csv: str | None = None
+        for ing_col in ("retrieved_at_utc", "extracted_at", "ingested_at_utc"):
+            if ing_col in df.columns:
+                non_null = df[ing_col].dropna().astype(str).str.strip()
+                non_null = non_null[non_null != ""]
+                if not non_null.empty:
+                    ingested_at_csv = str(non_null.iloc[-1])
+                    break
+
         age_days = round((now - latest.to_pydatetime()).total_seconds() / 86400.0, 2)
-        stale = age_days > max_age
+        trading_days_age = (
+            _count_trading_days_between(latest.to_pydatetime().date(), now.date())
+            if use_trading_days
+            else None
+        )
+        stale = (trading_days_age > max_age) if trading_days_age is not None else (age_days > max_age)
         report["sources"][name] = {
             "status": "stale" if stale else "fresh",
             "latest_date": latest.strftime("%Y-%m-%d"),
             "age_days": age_days,
+            "trading_days_age": trading_days_age,
+            "age_basis": "trading_days" if use_trading_days else "calendar_days",
             "max_age_days": max_age,
             "stale": stale,
+            "ingested_at_utc": ingested_at_csv,
+            "source_origin": origin_label,
         }
         if stale:
             report["any_stale"] = True

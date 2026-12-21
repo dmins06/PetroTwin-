@@ -84,37 +84,3 @@ export function FallbackBanner({ reason }: { reason: string | null }) {
     </div>
   );
 }
-
-export function StaleDataBanner({
-  sources,
-  locale = "vi",
-}: {
-  sources: Record<string, { age_days?: number | null; stale: boolean }>;
-  locale?: Locale;
-}) {
-  const staleEntries = Object.entries(sources).filter(([, v]) => v.stale);
-  if (staleEntries.length === 0) return null;
-  return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/25 dark:bg-amber-950/20 dark:text-amber-200"
-    >
-      <div>
-        <span className="font-semibold text-amber-700 dark:text-amber-400">
-          {locale === "en" ? "Stale data notice:" : "Cảnh báo dữ liệu cũ:"}
-        </span>{" "}
-        {staleEntries
-          .map(
-            ([k, v]) =>
-              `${k.toUpperCase()} (+${v.age_days ?? "?"} ${locale === "en" ? "days" : "ngày"})`
-          )
-          .join(" · ")}
-      </div>
-      <span className="text-amber-800/80 dark:text-zinc-400">
-        {locale === "en"
-          ? "Do not interpret stale feeds as real-time market quotes"
-          : "Không sử dụng dữ liệu quá hạn như báo giá thời gian thực"}
-      </span>
-    </div>
-  );
-}
