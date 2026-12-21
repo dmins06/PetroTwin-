@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import {
   buildDualPriceSeries,
   formatChartAxisDate,
@@ -147,21 +148,25 @@ export function PriceChart({
 
   const minVal = Math.min(...allVals);
   const maxVal = Math.max(...allVals);
-  const pad = Math.max((maxVal - minVal) * 0.14, 240);
+  const pad = Math.max((maxVal - minVal) * 0.16, 260);
   const yMin = Math.max(0, minVal - pad);
   const yMax = maxVal + pad;
 
   const width = 1200;
   const height = tall ? 470 : 440;
-  const ml = 84;
-  const mr = 28;
-  const mt = 24;
-  const mb = 44;
+  const ml = 90;
+  const mr = 44;
+  const mt = 30;
+  const mb = 50;
   const innerW = width - ml - mr;
   const innerH = height - mt - mb;
+  const plotPadLeft = 24;
+  const plotPadRight = 52;
+  const dataLeft = ml + plotPadLeft;
+  const dataW = Math.max(innerW - plotPadLeft - plotPadRight, 1);
   const clipId = `fuel-clip-${(productId ?? "all").replace(/[^a-zA-Z0-9]/g, "")}`;
 
-  const xPos = (ms: number) => ml + ((ms - winMinTs) / winSpan) * innerW;
+  const xPos = (ms: number) => dataLeft + ((ms - winMinTs) / winSpan) * dataW;
   const yPos = (val: number) => mt + ((yMax - val) / (yMax - yMin || 1)) * innerH;
 
   const yTicks = Array.from({ length: 5 }, (_, i) => yMin + ((yMax - yMin) * i) / 4);
@@ -172,15 +177,15 @@ export function PriceChart({
 
   const gridStroke = isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.08)";
   const axisTextFill = isDark ? "#848E9C" : "#475569";
-  const forecastZoneFill = isDark ? "rgba(59,130,246,0.06)" : "rgba(2,132,199,0.05)";
-  const sepStroke = isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.2)";
+  const forecastZoneFill = isDark ? "rgba(59,130,246,0.07)" : "rgba(2,132,199,0.06)";
+  const sepStroke = isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.2)";
 
   const getPlotMetrics = (clientX: number) => {
     const rect = svgRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return { plotWidthPx: innerW, ratio: 0.5 };
+    if (!rect || rect.width <= 0) return { plotWidthPx: dataW, ratio: 0.5 };
     const scaleX = rect.width / width;
-    const plotLeft = rect.left + ml * scaleX;
-    const plotWidthPx = Math.max(innerW * scaleX, 1);
+    const plotLeft = rect.left + dataLeft * scaleX;
+    const plotWidthPx = Math.max(dataW * scaleX, 1);
     const ratio = Math.min(Math.max((clientX - plotLeft) / plotWidthPx, 0), 1);
     return { plotWidthPx, ratio };
   };
@@ -299,7 +304,7 @@ export function PriceChart({
         : (hovered.pairedForecastValue ?? null);
 
   return (
-    <div className="w-full rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319] sm:p-5">
+    <div className="glass-panel w-full rounded-2xl p-4 sm:p-5">
       {/* Top Toolbar: Product Title + Latest Values + 1M/3M/6M/1Y/ALL + Zoom + Reset */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3 dark:border-[#1E232D]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
@@ -334,56 +339,44 @@ export function PriceChart({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div
-            role="group"
-            aria-label={t.chart.rangeAria}
-            className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-[#1E232D] dark:bg-[#0B0D10]"
-          >
-            {TIME_RANGE_PRESETS.map((p) => {
-              const active = preset === p;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => handlePresetClick(p)}
-                  aria-pressed={active}
-                  className={`rounded px-2.5 py-1 font-mono text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
-                    active
-                      ? "bg-slate-900 text-white dark:bg-[#1E232D] dark:text-white"
-                      : "text-slate-600 hover:text-slate-900 dark:text-[#848E9C] dark:hover:text-white"
-                  }`}
-                >
-                  {p}
-                </button>
-              );
-            })}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="overflow-visible">
+            <GlassTabs
+              aria-label={t.chart.rangeAria}
+              size="sm"
+              value={preset}
+              onValueChange={(val) => handlePresetClick(val)}
+              options={TIME_RANGE_PRESETS.map((p) => ({
+                value: p,
+                label: p,
+              }))}
+            />
           </div>
 
-          <button
-            type="button"
+          <GlassButton
+            size="sm"
             onClick={() => setViewport(zoomViewport(activeWindow, 0.75, 0.5, fullMinTs, fullMaxTs))}
             aria-label={locale === "en" ? "Zoom in" : "Phóng to"}
-            className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-medium text-slate-600 hover:text-slate-900 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:text-white"
+            className="min-w-8 !px-0 font-mono text-sm"
           >
             +
-          </button>
-          <button
-            type="button"
+          </GlassButton>
+          <GlassButton
+            size="sm"
             onClick={() => setViewport(zoomViewport(activeWindow, 1.33, 0.5, fullMinTs, fullMaxTs))}
             aria-label={locale === "en" ? "Zoom out" : "Thu nhỏ"}
-            className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-medium text-slate-600 hover:text-slate-900 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:text-white"
+            className="min-w-8 !px-0 font-mono text-sm"
           >
             −
-          </button>
-          <button
-            type="button"
+          </GlassButton>
+          <GlassButton
+            size="sm"
             onClick={resetChart}
             aria-label={t.chart.resetFit}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:border-[#2B3139] dark:hover:text-white"
+            className="text-xs"
           >
             {t.chart.resetFit}
-          </button>
+          </GlassButton>
         </div>
       </div>
 
@@ -400,10 +393,10 @@ export function PriceChart({
                 type="button"
                 onClick={() => toggleSeries(key)}
                 aria-pressed={active}
-                className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium backdrop-blur-md transition active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
                   active
-                    ? "border-slate-300 bg-white text-slate-900 dark:border-[#2B3139] dark:bg-[#161A22] dark:text-white"
-                    : "border-slate-200 bg-transparent text-slate-400 line-through dark:border-[#1E232D] dark:text-[#5E6673]"
+                    ? "border-white/70 bg-white/75 text-slate-900 shadow-sm hover:bg-white dark:border-white/15 dark:bg-white/[0.08] dark:text-white dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] dark:hover:bg-white/[0.14]"
+                    : "border-slate-300/60 bg-white/25 text-slate-400 line-through dark:border-white/[0.08] dark:bg-white/[0.02] dark:text-zinc-500"
                 }`}
               >
                 {style.dashArray ? (
@@ -413,34 +406,34 @@ export function PriceChart({
                   />
                 ) : (
                   <span
-                    className="inline-block h-0.5 w-4"
+                    className="inline-block h-0.5 w-4 rounded-full"
                     style={{ backgroundColor: style.color }}
                   />
                 )}
                 <span>{style.label}</span>
-                <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-[#848E9C]">
+                <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-zinc-400">
                   ({count})
                 </span>
               </button>
             );
           })}
 
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#B7BDC6]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/35 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-800 backdrop-blur-md dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-200">
             <span
-              className="inline-block h-2.5 w-2.5 rounded-full ring-2 ring-sky-500/40"
+              className="inline-block h-2.5 w-2.5 rounded-full ring-2 ring-sky-400/40"
               style={{ backgroundColor: latestMarkerColor }}
             />
             <span>{t.chart.latestForecastSeries}</span>
           </span>
 
           {loadingMore && (
-            <span className="rounded bg-sky-50 px-2 py-0.5 text-[11px] text-sky-700 dark:bg-sky-500/10 dark:text-[#60A5FA]">
+            <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] text-sky-700 dark:text-sky-300">
               {locale === "en" ? "Loading history..." : "Đang tải lịch sử..."}
             </span>
           )}
         </div>
 
-        <span className="font-mono text-[11px] text-slate-500 dark:text-[#848E9C]">
+        <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
           {unitCode}
         </span>
       </div>
@@ -449,7 +442,7 @@ export function PriceChart({
       {!chartData.hasForecastHistory && (
         <div
           role="status"
-          className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C]"
+          className="mt-3 rounded-xl border border-slate-200/70 bg-white/55 px-3.5 py-2.5 text-xs text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300"
         >
           {locale === "en"
             ? "No persisted forecast history yet for this product. Historical actual prices are displayed below and new forecasts will appear automatically once published."
@@ -458,7 +451,7 @@ export function PriceChart({
       )}
 
       {/* Full-Width Interactive Pan/Zoom SVG Chart (440-480px desktop, min 320px mobile, zero page horizontal scroll) */}
-      <div className="relative mt-3 w-full overflow-hidden">
+      <div className="relative mt-3 w-full overflow-hidden rounded-xl border border-slate-200/60 bg-white/30 px-2 py-1 dark:border-white/[0.06] dark:bg-black/15">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
@@ -482,7 +475,7 @@ export function PriceChart({
         >
           <defs>
             <clipPath id={clipId}>
-              <rect x={ml} y={mt} width={innerW} height={innerH} />
+              <rect x={ml} y={mt - 12} width={innerW} height={innerH + 24} />
             </clipPath>
           </defs>
 
@@ -657,7 +650,7 @@ export function PriceChart({
       </div>
 
       {/* Unified Fixed Tooltip / Inspection Strip */}
-      <div className="mt-3 flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs dark:border-[#1E232D] dark:bg-[#0B0D10]">
+      <div className="mt-3 flex min-h-[44px] flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/55 px-3.5 py-2 text-xs dark:border-white/[0.08] dark:bg-white/[0.04]">
         {hovered ? (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

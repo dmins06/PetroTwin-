@@ -317,9 +317,9 @@ describe("MarketTerminalView & helpers", () => {
     );
     expect(expandedHtml).toContain('data-collapsed="false"');
     expect(expandedHtml).toContain("w-[236px]");
-    expect(expandedHtml).toContain('aria-current="page"');
+    expect(expandedHtml).toContain('aria-checked="true"');
+    expect(expandedHtml).toContain('data-glass-host=""');
     expect(expandedHtml).toContain("Thị trường");
-    expect(expandedHtml).toContain("bg-sky-600");
 
     const collapsedHtml = renderToStaticMarkup(
       <TradingSidebar
