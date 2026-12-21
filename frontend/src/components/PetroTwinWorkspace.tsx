@@ -2,6 +2,19 @@
 
 import Image from "next/image";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RotateCcw, Sparkles } from "lucide-react";
+import {
+  GlassActionButton,
+  GlassButton,
+  GlassCard,
+  GlassTabs,
+  setGlassTempo,
+} from "@/components/liquid-glass";
+import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
+import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { petroTwinApi, PetroTwinApiError } from "@/lib/api";
 import {
   formatDelta,
@@ -96,6 +109,8 @@ export function PetroTwinWorkspace() {
   const [modelRole, setModelRole] = useState<"primary" | "backup">("primary");
   const [brentOverride, setBrentOverride] = useState<string>("");
   const [fxOverride, setFxOverride] = useState<string>("");
+  const [brentShock, setBrentShock] = useState<number>(0);
+  const [fxShock, setFxShock] = useState<number>(0);
   const [persistToLog, setPersistToLog] = useState<boolean>(false);
   const autoForecastedRef = useRef(false);
 
@@ -103,6 +118,7 @@ export function PetroTwinWorkspace() {
   const numberLocale = locale === "en" ? "en-US" : "vi-VN";
 
   useEffect(() => {
+    setGlassTempo("quick");
     try {
       const savedLocale = window.localStorage.getItem("petrotwin_locale");
       if (savedLocale === "vi" || savedLocale === "en") setLocale(savedLocale);
@@ -114,7 +130,9 @@ export function PetroTwinWorkspace() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
+    const isDark = theme === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
+    document.documentElement.dataset.theme = theme;
     try {
       window.localStorage.setItem("petrotwin_theme", theme);
     } catch {
@@ -396,7 +414,7 @@ export function PetroTwinWorkspace() {
       : t.nav.overview;
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-[#f4f6f9] text-slate-900 transition-colors dark:bg-[#0B0D10] dark:text-[#EAECEF] lg:flex">
+    <div className="liquid-backdrop min-h-screen w-full overflow-x-clip text-slate-900 transition-colors dark:text-[#EAECEF] lg:flex">
       <TradingSidebar
         section={section}
         onSelect={setSection}
@@ -411,8 +429,8 @@ export function PetroTwinWorkspace() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Clean Full-Width Sticky Header Bar */}
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-[#1E232D] dark:bg-[#0B0D10]/95">
+        {/* Frosted Sticky Header Bar with WebGL2 Liquid Glass Controls */}
+        <header className="glass-panel sticky top-0 z-30 rounded-none border-x-0 border-t-0">
           <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:px-6">
             <div className="flex items-center gap-2.5">
               {/* Mobile Left Drawer Trigger */}
@@ -492,88 +510,78 @@ export function PetroTwinWorkspace() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label={t.selectProductAria}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Liquid Glass Fuel Product Dropdown (morphing WebGL2 glass popup) */}
+              <GlassSelect
+                label={<span className="sr-only">{t.selectProductAria}</span>}
                 value={selectedProduct}
-                onChange={(e) => setSelectedProduct(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:border-slate-400 focus:border-sky-600 focus:outline-none dark:border-[#1E232D] dark:bg-[#101319] dark:text-[#EAECEF] dark:hover:border-[#2B3139] sm:text-sm"
-              >
-                {TARGET_PRODUCTS.map((pid) => (
-                  <option key={pid} value={pid}>
-                    {getProductLabel(pid, locale)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(v) => {
+                  if (v) setSelectedProduct(v);
+                }}
+                options={TARGET_PRODUCTS.map((pid) => ({
+                  value: pid,
+                  label: getProductLabel(pid, locale),
+                }))}
+                className="!w-56 !gap-0 [&>button]:!h-9 [&>button]:!pl-3.5 [&>button]:!pr-3 [&>button]:!text-xs"
+              />
 
-              <select
-                aria-label={t.selectModelAria}
+              {/* Liquid Glass Model Selector Dropdown (morphing WebGL2 glass popup) */}
+              <GlassSelect
+                label={<span className="sr-only">{t.selectModelAria}</span>}
                 value={modelRole}
-                onChange={(e) => setModelRole(e.target.value as "primary" | "backup")}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:border-slate-400 focus:border-sky-600 focus:outline-none dark:border-[#1E232D] dark:bg-[#101319] dark:text-[#EAECEF] dark:hover:border-[#2B3139] sm:text-sm"
-              >
-                <option value="primary">{t.modelPrimary}</option>
-                <option value="backup">{t.modelBackup}</option>
-              </select>
+                onValueChange={(v) => {
+                  if (v === "primary" || v === "backup") setModelRole(v);
+                }}
+                options={[
+                  { value: "primary", label: t.modelPrimary },
+                  { value: "backup", label: t.modelBackup },
+                ]}
+                className="!w-52 !gap-0 [&>button]:!h-9 [&>button]:!pl-3.5 [&>button]:!pr-3 [&>button]:!text-xs"
+              />
 
-              {/* Language Switcher (VI | EN) */}
-              <div
-                role="group"
-                aria-label={t.switchLangAria}
-                className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-semibold dark:border-[#1E232D] dark:bg-[#101319]"
-              >
-                <button
-                  type="button"
-                  onClick={() => setLocale("vi")}
-                  aria-pressed={locale === "vi"}
-                  className={`rounded-md px-2 py-1 transition ${
-                    locale === "vi"
-                      ? "bg-slate-900 text-white dark:bg-white dark:text-zinc-950"
-                      : "text-slate-600 hover:text-slate-900 dark:text-[#848E9C] dark:hover:text-white"
-                  }`}
-                >
-                  VI
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLocale("en")}
-                  aria-pressed={locale === "en"}
-                  className={`rounded-md px-2 py-1 transition ${
-                    locale === "en"
-                      ? "bg-slate-900 text-white dark:bg-white dark:text-zinc-950"
-                      : "text-slate-600 hover:text-slate-900 dark:text-[#848E9C] dark:hover:text-white"
-                  }`}
-                >
-                  EN
-                </button>
+              {/* Liquid Glass Language Switcher (VI | EN) — overflow-visible per skill rule */}
+              <div className="overflow-visible">
+                <GlassTabs
+                  aria-label={t.switchLangAria}
+                  size="sm"
+                  value={locale}
+                  onValueChange={(val) => setLocale(val)}
+                  options={[
+                    { value: "vi" as Locale, label: "VI" },
+                    { value: "en" as Locale, label: "EN" },
+                  ]}
+                />
               </div>
 
-              {/* Dark / Light Mode Toggle */}
-              <button
-                type="button"
-                onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-                aria-label={t.switchThemeAria}
-                title={t.switchThemeAria}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-[#1E232D] dark:bg-[#101319] dark:text-[#EAECEF] dark:hover:bg-[#161A22]"
-              >
-                <span aria-hidden="true">{theme === "dark" ? "☀️" : "🌙"}</span>
-                <span className="hidden sm:inline">
-                  {theme === "dark" ? t.themeLight : t.themeDark}
-                </span>
-              </button>
+              {/* Liquid Glass Dark / Light Lens Switch (concrete hex color) */}
+              <div className="flex items-center gap-1.5 rounded-full bg-white/45 px-2.5 py-1 dark:bg-white/[0.06]">
+                <Switch
+                  checked={theme === "dark"}
+                  onChange={(checked) => setTheme(checked ? "dark" : "light")}
+                  label={theme === "dark" ? t.themeDark : t.themeLight}
+                  labelSide="left"
+                  color="#0284c7"
+                  size="sm"
+                  theme={theme}
+                />
+              </div>
 
-              {/* Auto-Forecast Status Indicator (replaces manual Run Forecast button in header) */}
-              <span
-                role="status"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-[#00C087]"
+              {/* Liquid Glass Primary Forecast Action Button */}
+              <GlassActionButton
+                material="tinted"
+                size="sm"
+                className="bg-sky-600 text-white"
+                pendingLabel={t.running}
+                successLabel={locale === "en" ? "Updated" : "Đã cập nhật"}
+                errorLabel={locale === "en" ? "Retry" : "Thử lại"}
+                resetAfter={1800}
+                disabled={loading}
+                onAction={async () => {
+                  await runLiveForecast();
+                }}
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                <span>
-                  {locale === "en"
-                    ? "Auto-updates on new data"
-                    : "Tự động cập nhật khi có dữ liệu mới"}
-                </span>
-              </span>
+                {t.runForecast}
+              </GlassActionButton>
             </div>
           </div>
         </header>
@@ -596,8 +604,8 @@ export function PetroTwinWorkspace() {
               {/* OVERVIEW — Operational Trading Terminal Layout */}
               {section === "overview" && (
                 <section className="space-y-4">
-                  {/* Product Selector Ticker Strip */}
-                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                  {/* Product Selector Ticker Strip (lightweight CSS frosted panels) */}
+                  <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                     {targetProductsMeta.map((p) => {
                       if (!p) return null;
                       const isActive = p.product_id === selectedProduct;
@@ -607,10 +615,10 @@ export function PetroTwinWorkspace() {
                           type="button"
                           onClick={() => setSelectedProduct(p.product_id)}
                           aria-pressed={isActive}
-                          className={`rounded-lg px-3.5 py-2.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
+                          className={`glass-panel rounded-2xl px-4 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
                             isActive
-                              ? "border border-sky-600 bg-sky-50/70 dark:border-[#3B82F6] dark:bg-[#161B26]"
-                              : "border border-slate-200 bg-white hover:border-slate-300 dark:border-[#1E232D] dark:bg-[#101319] dark:hover:border-[#2B3139]"
+                              ? "ring-2 ring-sky-500/80 dark:ring-sky-400/70"
+                              : "hover:scale-[1.01]"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -618,7 +626,7 @@ export function PetroTwinWorkspace() {
                               {getProductLabel(p.product_id, locale)}
                             </span>
                             {isActive && (
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-600 dark:bg-[#3B82F6]" />
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500 dark:bg-sky-400" />
                             )}
                           </div>
                           <div className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-900 dark:text-white">
@@ -633,8 +641,8 @@ export function PetroTwinWorkspace() {
                   </div>
 
                   {/* Top Metric Strip: Actual, Latest Forecast, Delta, Target Effective Date */}
-                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+                  <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                    <div className="glass-panel rounded-2xl px-4 py-3">
                       <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
                         {t.latestActual}
                       </div>
@@ -647,11 +655,11 @@ export function PetroTwinWorkspace() {
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+                    <div className="glass-panel rounded-2xl px-4 py-3">
                       <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
                         {t.latestForecast}
                       </div>
-                      <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-sky-700 dark:text-[#3B82F6]">
+                      <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-sky-700 dark:text-[#38BDF8]">
                         {activeForecast
                           ? formatVnd(
                               activeForecast.scenario_no_bog.predicted_price,
@@ -664,7 +672,7 @@ export function PetroTwinWorkspace() {
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+                    <div className="glass-panel rounded-2xl px-4 py-3">
                       <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
                         {t.chart.comparisonBadge}
                       </div>
@@ -694,7 +702,7 @@ export function PetroTwinWorkspace() {
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+                    <div className="glass-panel rounded-2xl px-4 py-3">
                       <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
                         {t.targetPeriod}
                       </div>
@@ -709,9 +717,9 @@ export function PetroTwinWorkspace() {
                     </div>
                   </div>
 
-                  {/* Primary Terminal Workspace: Main Dual-Line Chart (9 cols) + Market/Forecast Side Panel (3 cols) */}
+                  {/* Primary Terminal Workspace: Main Dual-Line Chart (8 cols) + Focal WebGL2 GlassCard Side Panel (4 cols) */}
                   <div className="grid gap-4 xl:grid-cols-12">
-                    <div className="xl:col-span-9">
+                    <div className="xl:col-span-8">
                       <PriceChart
                         official={historyData?.official_actuals ?? []}
                         forecasts={historyData?.continuous_forecasts ?? []}
@@ -727,15 +735,29 @@ export function PetroTwinWorkspace() {
 
                     <aside
                       aria-label={locale === "en" ? "Market & forecast context" : "Thông số thị trường & dự báo"}
-                      className="flex flex-col gap-3 xl:col-span-3"
+                      className="flex flex-col gap-3.5 xl:col-span-4"
                     >
-                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
-                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
-                          {locale === "en" ? "Market Inputs" : "Đầu vào thị trường"}
-                        </h3>
-                        <dl className="mt-3 space-y-3 text-xs">
-                          <div className="flex items-baseline justify-between border-b border-slate-100 pb-2.5 dark:border-[#1E232D]">
-                            <dt className="text-slate-500 dark:text-[#848E9C]">Brent Crude</dt>
+                      {/* Focal WebGL2 Refracting GlassCard (1 per viewport per performance budget) */}
+                      <GlassCard
+                        material="clear"
+                        tint={theme === "dark" ? 0.62 : 0.8}
+                        blur={4}
+                        className="rounded-3xl p-5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                            <Sparkles className="size-3.5" />
+                            <span>
+                              {locale === "en"
+                                ? "Live Spotlight"
+                                : "Tiêu điểm Dự báo"}
+                            </span>
+                          </h3>
+                        </div>
+
+                        <dl className="mt-4 space-y-3 text-xs">
+                          <div className="flex items-baseline justify-between border-b border-slate-200/70 pb-2.5 dark:border-white/10">
+                            <dt className="text-slate-600 dark:text-slate-300">Brent Crude</dt>
                             <dd className="text-right">
                               <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
                                 {productsData?.latest_market.brent_usd_per_barrel !== null &&
@@ -743,14 +765,14 @@ export function PetroTwinWorkspace() {
                                   ? `${productsData.latest_market.brent_usd_per_barrel} USD/bbl`
                                   : t.noData}
                               </div>
-                              <div className="font-mono text-[11px] text-slate-400 dark:text-[#5E6673]">
+                              <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                                 {productsData?.latest_market.brent_observation_date ?? "—"}
                               </div>
                             </dd>
                           </div>
 
-                          <div className="flex items-baseline justify-between border-b border-slate-100 pb-2.5 dark:border-[#1E232D]">
-                            <dt className="text-slate-500 dark:text-[#848E9C]">USD / VND</dt>
+                          <div className="flex items-baseline justify-between border-b border-slate-200/70 pb-2.5 dark:border-white/10">
+                            <dt className="text-slate-600 dark:text-slate-300">USD / VND</dt>
                             <dd className="text-right">
                               <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
                                 {productsData?.latest_market.usd_vnd_rate !== null &&
@@ -758,27 +780,93 @@ export function PetroTwinWorkspace() {
                                   ? `${productsData.latest_market.usd_vnd_rate.toLocaleString(numberLocale)} VND`
                                   : t.noData}
                               </div>
-                              <div className="font-mono text-[11px] text-slate-400 dark:text-[#5E6673]">
+                              <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                                 {productsData?.latest_market.fx_observation_date ?? "—"}
                               </div>
                             </dd>
                           </div>
 
-                          <div className="flex items-baseline justify-between">
-                            <dt className="text-slate-500 dark:text-[#848E9C]">{t.bogProbability}</dt>
+                          <div className="flex items-baseline justify-between border-b border-slate-200/70 pb-2.5 dark:border-white/10">
+                            <dt className="text-slate-600 dark:text-slate-300">{t.bogProbability}</dt>
                             <dd className="text-right">
                               <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
                                 {activeForecast ? formatPct(activeForecast.bog_probability.p_spend) : "—"}
                               </div>
-                              <div className="font-mono text-[11px] text-slate-400 dark:text-[#5E6673]">
+                              <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                                 {activeForecast?.bog_probability.predicted_label ?? "N/A"}
                               </div>
                             </dd>
                           </div>
                         </dl>
-                      </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
+                        {/* Interactive Liquid Glass What-If Sliders */}
+                        <div className="mt-4 space-y-3.5 pt-1">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            {locale === "en" ? "What-If Shock Simulator" : "Giả lập cú sốc What-If"}
+                          </div>
+                          <RangeSlider
+                            label={locale === "en" ? "Brent shock (USD/bbl)" : "Biến động Brent (USD/bbl)"}
+                            value={brentShock}
+                            onChange={(val) => {
+                              setBrentShock(val);
+                              const base = productsData?.latest_market.brent_usd_per_barrel;
+                              if (base !== null && base !== undefined) {
+                                setBrentOverride(val === 0 ? "" : (base + val).toFixed(2));
+                              }
+                            }}
+                            min={-15}
+                            max={15}
+                            step={1}
+                            color="#0284c7"
+                            size="sm"
+                            showValue
+                          />
+                          <RangeSlider
+                            label={locale === "en" ? "USD/VND shock (VND)" : "Biến động USD/VND"}
+                            value={fxShock}
+                            onChange={(val) => {
+                              setFxShock(val);
+                              const base = productsData?.latest_market.usd_vnd_rate;
+                              if (base !== null && base !== undefined) {
+                                setFxOverride(val === 0 ? "" : String(Math.round(base + val)));
+                              }
+                            }}
+                            min={-1000}
+                            max={1000}
+                            step={100}
+                            color="#10b981"
+                            size="sm"
+                            showValue
+                          />
+
+                          <div className="flex items-center gap-2 pt-1">
+                            <GlassButton
+                              material="clear"
+                              size="sm"
+                              icon={<RotateCcw className="size-3.5" />}
+                              iconPosition="start"
+                              onClick={() => {
+                                setBrentShock(0);
+                                setFxShock(0);
+                                setBrentOverride("");
+                                setFxOverride("");
+                              }}
+                            >
+                              {t.resetInputs}
+                            </GlassButton>
+                            <GlassButton
+                              material="tinted"
+                              size="sm"
+                              className="flex-1 bg-sky-600 text-white"
+                              onClick={() => void runLiveForecast()}
+                            >
+                              {forecasting ? t.running : t.runForecast}
+                            </GlassButton>
+                          </div>
+                        </div>
+                      </GlassCard>
+
+                      <div className="glass-panel rounded-2xl p-4">
                         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
                           {locale === "en" ? "Forecast Status" : "Trạng thái dự báo"}
                         </h3>
@@ -813,7 +901,7 @@ export function PetroTwinWorkspace() {
                   </div>
 
                   {/* Compact Forecast History Table directly below Chart */}
-                  <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
+                  <div className="glass-panel rounded-2xl p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 dark:border-[#1E232D]">
                       <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-[#EAECEF]">
                         {locale === "en"
@@ -887,11 +975,11 @@ export function PetroTwinWorkspace() {
                   </div>
 
                   {/* Forecast & BOG Snapshot + Optional Manual What-If Simulator */}
-                  <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
+                  <div className="glass-panel rounded-2xl p-5">
                     {activeForecast ? (
                       <>
                         <div className="grid gap-4 sm:grid-cols-3">
-                          <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-white/[0.03]">
+                          <div className="rounded-xl border border-slate-200/70 bg-white/55 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.04]">
                             <div className="text-xs font-medium text-slate-500 dark:text-zinc-400">
                               {t.forecastNoBog}
                             </div>
@@ -922,7 +1010,7 @@ export function PetroTwinWorkspace() {
                             </div>
                           </div>
 
-                          <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-white/[0.03]">
+                          <div className="rounded-xl border border-slate-200/70 bg-white/55 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.04]">
                             <div className="text-xs font-medium text-slate-500 dark:text-zinc-400">
                               {t.forecastWithBog}
                             </div>
@@ -942,7 +1030,7 @@ export function PetroTwinWorkspace() {
                             </div>
                           </div>
 
-                          <div className="rounded-xl bg-slate-50 p-3.5 dark:bg-white/[0.03]">
+                          <div className="rounded-xl border border-slate-200/70 bg-white/55 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.04]">
                             <div className="text-xs font-medium text-slate-500 dark:text-zinc-400">
                               {t.bogProbability}
                             </div>
@@ -950,12 +1038,12 @@ export function PetroTwinWorkspace() {
                               <span className="text-xl font-bold tabular-nums text-slate-900 dark:text-white">
                                 {formatPct(activeForecast.bog_probability.p_spend)}
                               </span>
-                              <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-white/[0.08] dark:text-zinc-200">
+                              <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-white/[0.08] dark:text-zinc-200">
                                 {activeForecast.bog_probability.predicted_label ?? "N/A"}
                               </span>
                             </div>
                             {/* Visual BOG probability bar */}
-                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
                               <div
                                 className="h-full rounded-full bg-amber-500 transition-all"
                                 style={{
@@ -976,13 +1064,13 @@ export function PetroTwinWorkspace() {
                         </div>
 
                         {/* Quick Jump Actions to History */}
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 dark:border-white/[0.06]">
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3 dark:border-white/[0.08]">
                           <p className="text-xs text-slate-500 dark:text-zinc-400">{t.quickGuide}</p>
                           <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               onClick={() => setSection("history")}
-                              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.09]"
+                              className="rounded-full border border-slate-300/80 bg-white/65 px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:bg-white/[0.12]"
                             >
                               {t.quickTabs.viewHistory}
                             </button>
@@ -990,7 +1078,7 @@ export function PetroTwinWorkspace() {
                         </div>
                       </>
                     ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-[#848E9C]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-zinc-400">
                         <span>
                           {locale === "en"
                             ? "Waiting for the next automated forecast batch from PetroTwin API. Historical actual prices remain available above."
@@ -999,7 +1087,7 @@ export function PetroTwinWorkspace() {
                       </div>
                     )}
 
-                    <details className="mt-4 border-t border-slate-200/80 pt-3 dark:border-white/[0.06]">
+                    <details className="mt-4 border-t border-slate-200/70 pt-3 dark:border-white/[0.08]">
                       <summary className="cursor-pointer select-none text-xs font-semibold text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-sky-200">
                         {t.whatIfSummary}
                       </summary>
@@ -1020,7 +1108,7 @@ export function PetroTwinWorkspace() {
                             )}
                             value={brentOverride}
                             onChange={(e) => setBrentOverride(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none dark:border-white/[0.1] dark:bg-[#07080a] dark:text-white dark:focus:border-white"
+                            className="mt-1 w-full rounded-full border border-slate-300/80 bg-white/75 px-3.5 py-1.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none dark:border-white/15 dark:bg-white/[0.05] dark:text-white dark:focus:border-sky-400"
                           />
                         </div>
                         <div>
@@ -1037,7 +1125,7 @@ export function PetroTwinWorkspace() {
                             placeholder={String(productsData?.latest_market.usd_vnd_rate ?? "")}
                             value={fxOverride}
                             onChange={(e) => setFxOverride(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none dark:border-white/[0.1] dark:bg-[#07080a] dark:text-white dark:focus:border-white"
+                            className="mt-1 w-full rounded-full border border-slate-300/80 bg-white/75 px-3.5 py-1.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none dark:border-white/15 dark:bg-white/[0.05] dark:text-white dark:focus:border-sky-400"
                           />
                         </div>
                         <div className="flex items-end pb-1">
@@ -1046,7 +1134,7 @@ export function PetroTwinWorkspace() {
                               type="checkbox"
                               checked={persistToLog}
                               onChange={(e) => setPersistToLog(e.target.checked)}
-                              className="h-4 w-4 accent-sky-600 dark:accent-white"
+                              className="h-4 w-4 accent-sky-600 dark:accent-sky-400"
                             />
                             {t.persistLog}
                           </label>
@@ -1058,7 +1146,7 @@ export function PetroTwinWorkspace() {
                               setBrentOverride("");
                               setFxOverride("");
                             }}
-                            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-white/15 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+                            className="rounded-full border border-slate-300/80 bg-white/60 px-3.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-white dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-300 dark:hover:bg-white/[0.1]"
                           >
                             {t.resetInputs}
                           </button>
@@ -1066,7 +1154,7 @@ export function PetroTwinWorkspace() {
                             type="button"
                             disabled={forecasting}
                             onClick={() => void runLiveForecast()}
-                            className="flex-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-50 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+                            className="flex-1 rounded-full bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-50"
                           >
                             {forecasting ? t.running : t.runForecast}
                           </button>
@@ -1093,109 +1181,174 @@ export function PetroTwinWorkspace() {
                 />
               )}
 
-              <div className="pt-legacy-dark">
-
-              {/* 03 · PRICE FORECAST */}
+              {/* 03 · PRICE FORECAST (Unified Liquid Glass Panel & WebGL2 Controls) */}
               {section === "forecast" && (
-                <section className="pt-legacy-dark space-y-4">
+                <section className="space-y-4">
                   {/* Execution Parameters (Optional Brent/FX Overrides + persist_to_log) */}
-                  <div className="border border-[#262626] bg-[#101010] p-4">
-                    <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                      FORECAST EXECUTION PARAMETERS (POST /api/v1/forecast)
+                  <div className="glass-panel rounded-2xl p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                          {locale === "en"
+                            ? "Forecast Execution Parameters"
+                            : "Thông số chạy dự báo & giả lập"}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">
+                          {locale === "en"
+                            ? "Optionally override Brent Crude or USD/VND before triggering a live forecast."
+                            : "Tùy chọn nhập giá Brent hoặc tỷ giá USD/VND giả lập trước khi chạy dự báo trực tiếp."}
+                        </p>
+                      </div>
+                      <span className="rounded-full border border-slate-200/80 bg-white/60 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-300">
+                        POST /api/v1/forecast
+                      </span>
                     </div>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+
+                    <div className="mt-4 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
                       <div>
                         <label
                           htmlFor="brent-override"
-                          className="block font-mono text-[10px] uppercase text-[#A1A1AA]"
+                          className="mb-1.5 block text-[11px] font-medium text-slate-600 dark:text-zinc-300"
                         >
-                          Brent Override (USD/bbl, optional)
+                          {locale === "en"
+                            ? "Brent Override (USD/bbl, optional)"
+                            : "Giá dầu Brent giả lập (USD/thùng)"}
                         </label>
-                        <input
+                        <GlassInput
                           id="brent-override"
+                          size="sm"
                           type="number"
                           step="0.1"
-                          placeholder={String(
-                            productsData?.latest_market.brent_usd_per_barrel ?? ""
-                          )}
+                          placeholder={
+                            productsData?.latest_market.brent_usd_per_barrel !== undefined &&
+                            productsData?.latest_market.brent_usd_per_barrel !== null
+                              ? String(productsData.latest_market.brent_usd_per_barrel)
+                              : locale === "en"
+                                ? "Auto (latest Brent)"
+                                : "Mặc định (Brent mới nhất)"
+                          }
                           value={brentOverride}
-                          onChange={(e) => setBrentOverride(e.target.value)}
-                          className="mt-1 w-full border border-[#262626] bg-[#050505] px-2.5 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                          onValueChange={(val) => setBrentOverride(val)}
+                          clearLabel={locale === "en" ? "Clear Brent" : "Xóa giá Brent"}
+                          className="w-full"
                         />
                       </div>
+
                       <div>
                         <label
                           htmlFor="fx-override"
-                          className="block font-mono text-[10px] uppercase text-[#A1A1AA]"
+                          className="mb-1.5 block text-[11px] font-medium text-slate-600 dark:text-zinc-300"
                         >
-                          USD/VND Override (optional)
+                          {locale === "en"
+                            ? "USD/VND Override (optional)"
+                            : "Tỷ giá USD/VND giả lập"}
                         </label>
-                        <input
+                        <GlassInput
                           id="fx-override"
+                          size="sm"
                           type="number"
                           step="1"
-                          placeholder={String(productsData?.latest_market.usd_vnd_rate ?? "")}
+                          placeholder={
+                            productsData?.latest_market.usd_vnd_rate !== undefined &&
+                            productsData?.latest_market.usd_vnd_rate !== null
+                              ? String(productsData.latest_market.usd_vnd_rate)
+                              : locale === "en"
+                                ? "Auto (latest USD/VND)"
+                                : "Mặc định (USD/VND mới nhất)"
+                          }
                           value={fxOverride}
-                          onChange={(e) => setFxOverride(e.target.value)}
-                          className="mt-1 w-full border border-[#262626] bg-[#050505] px-2.5 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                          onValueChange={(val) => setFxOverride(val)}
+                          clearLabel={locale === "en" ? "Clear USD/VND" : "Xóa tỷ giá"}
+                          className="w-full"
                         />
                       </div>
-                      <div className="flex items-end pb-1.5">
-                        <label className="flex cursor-pointer items-center gap-2 font-mono text-xs text-[#D4D4D8]">
-                          <input
-                            type="checkbox"
-                            checked={persistToLog}
-                            onChange={(e) => setPersistToLog(e.target.checked)}
-                            className="h-3.5 w-3.5 accent-white"
-                          />
-                          persist_to_log
-                        </label>
+
+                      <div className="flex items-center pb-1">
+                        <Checkbox
+                          checked={persistToLog}
+                          onChange={(checked) => setPersistToLog(checked)}
+                          label={t.persistLog}
+                          color="#0284c7"
+                          size="sm"
+                          theme={theme}
+                        />
                       </div>
-                      <div className="flex items-end">
-                        <button
-                          type="button"
+
+                      <div className="flex items-center gap-2">
+                        {(brentOverride || fxOverride) && (
+                          <GlassButton
+                            size="sm"
+                            aria-label={t.resetInputs}
+                            onClick={() => {
+                              setBrentOverride("");
+                              setFxOverride("");
+                            }}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </GlassButton>
+                        )}
+                        <GlassActionButton
+                          material="tinted"
+                          size="sm"
+                          className="flex-1 bg-sky-600 text-white"
+                          pendingLabel={t.running}
+                          successLabel={locale === "en" ? "Updated" : "Đã cập nhật"}
+                          errorLabel={locale === "en" ? "Retry" : "Thử lại"}
+                          resetAfter={1800}
                           disabled={forecasting}
-                          onClick={() => void runLiveForecast()}
-                          className="w-full border border-white bg-white px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-black hover:bg-[#d4d4d8] disabled:opacity-50"
+                          onAction={async () => {
+                            await runLiveForecast();
+                          }}
                         >
-                          {forecasting ? "EXECUTING..." : "EXECUTE FORECAST"}
-                        </button>
+                          {t.runForecast}
+                        </GlassActionButton>
                       </div>
                     </div>
                   </div>
 
                   {!activeForecast ? (
-                    <EmptyPanel message={locale === "en" ? "No persisted forecast available yet. Forecasts update automatically when upstream Brent or USD/VND data changes." : "Chưa có dữ liệu dự báo mới nhất. Hệ thống sẽ tự động cập nhật khi có dữ liệu Brent hoặc USD/VND mới."} />
+                    <EmptyPanel
+                      message={
+                        locale === "en"
+                          ? "No persisted forecast available yet. Forecasts update automatically when upstream Brent or USD/VND data changes."
+                          : "Chưa có dữ liệu dự báo mới nhất. Hệ thống sẽ tự động cập nhật khi có dữ liệu Brent hoặc USD/VND mới."
+                      }
+                    />
                   ) : (
                     <div className="space-y-4">
                       {selectedLoggedRow && (
-                        <div className="flex items-center justify-between border border-[#262626] bg-[#151515] px-3.5 py-2 font-mono text-[11px] text-[#A1A1AA]">
+                        <div className="glass-panel flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 font-mono text-xs text-slate-600 dark:text-zinc-300">
                           <span>
-                            INSPECTING LOGGED RECORD: {selectedLoggedRow.forecast_id} (
-                            {formatShortTime(selectedLoggedRow.forecasted_at_utc)})
+                            {locale === "en" ? "INSPECTING LOGGED RECORD:" : "ĐANG XEM BẢN GHI LƯU TRỮ:"}{" "}
+                            <strong className="text-slate-900 dark:text-white">
+                              {selectedLoggedRow.forecast_id}
+                            </strong>{" "}
+                            ({formatShortTime(selectedLoggedRow.forecasted_at_utc)})
                           </span>
                           <button
                             type="button"
                             onClick={() => setSelectedLoggedRow(null)}
-                            className="text-white underline"
+                            className="rounded-full border border-sky-500/40 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-300"
                           >
-                            Return to live batch
+                            {locale === "en" ? "Return to live batch" : "Quay lại bản dự báo mới nhất"}
                           </button>
                         </div>
                       )}
 
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <div className="border border-[#262626] bg-[#101010] p-4">
-                          <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                            SCENARIO 1 · BASE NO-BOG FORECAST
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <div className="glass-panel rounded-2xl p-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+                            {locale === "en"
+                              ? "Scenario 1 · Base No-BOG"
+                              : "Kịch bản 1 · Không sử dụng Quỹ BOG"}
                           </div>
-                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
+                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-sky-700 dark:text-sky-300">
                             {formatVnd(
                               activeForecast.scenario_no_bog.predicted_price,
                               activeForecast.unit_code
                             )}
                           </div>
-                          <div className="mt-1 font-mono text-[11px] text-[#A1A1AA]">
+                          <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-zinc-400">
                             {activeForecast.scenario_no_bog.model_version} (
                             {activeForecast.scenario_no_bog.model_role}) · h={activeForecast.horizon}
                           </div>
@@ -1204,35 +1357,46 @@ export function PetroTwinWorkspace() {
                           )}
                         </div>
 
-                        <div className="border border-[#262626] bg-[#101010] p-4">
-                          <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                            SCENARIO 2 · WITH-BOG (CONDITIONAL)
+                        <div className="glass-panel rounded-2xl p-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+                            {locale === "en"
+                              ? "Scenario 2 · With-BOG (Conditional)"
+                              : "Kịch bản 2 · Có sử dụng Quỹ BOG"}
                           </div>
-                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
+                          <div
+                            className={`mt-2 font-bold tabular-nums text-amber-700 dark:text-amber-300 ${
+                              activeForecast.scenario_with_bog.available
+                                ? "font-mono text-2xl"
+                                : "text-lg leading-snug"
+                            }`}
+                          >
                             {activeForecast.scenario_with_bog.available
                               ? formatVnd(
                                   activeForecast.scenario_with_bog.predicted_price,
                                   activeForecast.unit_code
                                 )
-                              : "Not Activated"}
+                              : t.bogNotActivated}
                           </div>
-                          <p className="mt-1.5 text-[11px] text-[#A1A1AA]">
+                          <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
                             {activeForecast.scenario_with_bog.assumption_note}
                           </p>
                         </div>
 
-                        <div className="border border-[#262626] bg-[#101010] p-4">
-                          <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                            BOG PROBABILITY · P(SPEND)
+                        <div className="glass-panel rounded-2xl p-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+                            {locale === "en"
+                              ? "BOG Probability · P(SPEND)"
+                              : "Xác suất chi Quỹ BOG · P(SPEND)"}
                           </div>
-                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
+                          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
                             {formatPct(activeForecast.bog_probability.p_spend)}
                           </div>
-                          <div className="mt-1 font-mono text-[11px] text-[#A1A1AA]">
-                            DECISION: {activeForecast.bog_probability.predicted_label ?? "N/A"} ·
-                            THRESHOLD: {activeForecast.bog_probability.threshold.toFixed(2)}
+                          <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                            {locale === "en" ? "Decision" : "Phân loại"}:{" "}
+                            {activeForecast.bog_probability.predicted_label ?? "N/A"} ·{" "}
+                            {t.decisionThreshold}: {activeForecast.bog_probability.threshold.toFixed(2)}
                           </div>
-                          <p className="mt-1.5 text-[11px] text-amber-300/90">
+                          <p className="mt-1.5 text-xs leading-relaxed text-amber-700 dark:text-amber-300/90">
                             {activeForecast.bog_probability.provisional_note}
                           </p>
                         </div>
@@ -1256,53 +1420,64 @@ export function PetroTwinWorkspace() {
                     locale={locale}
                     theme={theme}
                   />
-                  <div className="border border-[#262626] bg-[#101010] p-4">
-                    <div className="flex items-center justify-between border-b border-[#262626] pb-2.5">
-                      <span className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-                        FORECAST_LOG RECORDS ({historyData?.continuous_forecasts?.length ?? 0}) — CLICK TO INSPECT BOG SCENARIOS
+                  <div className="glass-panel rounded-2xl p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3 dark:border-white/[0.08]">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-300">
+                        {locale === "en"
+                          ? `FORECAST_LOG RECORDS (${historyData?.continuous_forecasts?.length ?? 0}) — CLICK TO INSPECT BOG SCENARIOS`
+                          : `NHẬT KÝ DỰ BÁO (${historyData?.continuous_forecasts?.length ?? 0} BẢN GHI) — CHỌN ĐỂ XEM KỊCH BẢN BOG`}
                       </span>
                     </div>
                     {!historyData?.continuous_forecasts?.length ? (
                       <div className="mt-3">
-                        <EmptyPanel message={locale === "en" ? "No persisted forecast records found for this product yet." : "Chưa có bản ghi dự báo nào được lưu cho mặt hàng này."} />
+                        <EmptyPanel
+                          message={
+                            locale === "en"
+                              ? "No persisted forecast records found for this product yet."
+                              : "Chưa có bản ghi dự báo nào được lưu cho mặt hàng này."
+                          }
+                        />
                       </div>
                     ) : (
-                      <div className="mt-2 overflow-x-auto">
-                        <table className="min-w-full divide-y divide-[#262626] text-left text-xs">
-                          <thead className="font-mono text-[10px] uppercase text-[#71717A]">
+                      <div className="mt-3 overflow-x-auto">
+                        <table className="min-w-full divide-y divide-slate-200/70 text-left text-xs dark:divide-white/[0.08]">
+                          <thead className="font-mono text-[10px] uppercase text-slate-500 dark:text-zinc-400">
                             <tr>
                               <th className="py-2 pr-3">Forecast ID</th>
-                              <th className="py-2 pr-3">Created (UTC)</th>
-                              <th className="py-2 pr-3">Target</th>
-                              <th className="py-2 pr-3 text-right">No-BOG</th>
-                              <th className="py-2 pr-3 text-right">With-BOG</th>
-                              <th className="py-2 pr-3 text-right">Actual</th>
-                              <th className="py-2 pr-3">Status</th>
-                              <th className="py-2 text-right">Inspect</th>
+                              <th className="py-2 pr-3">{locale === "en" ? "Created (UTC)" : "Tạo lúc (UTC)"}</th>
+                              <th className="py-2 pr-3">{locale === "en" ? "Target" : "Kỳ mục tiêu"}</th>
+                              <th className="py-2 pr-3 text-right">{locale === "en" ? "No-BOG" : "Không BOG"}</th>
+                              <th className="py-2 pr-3 text-right">{locale === "en" ? "With-BOG" : "Có BOG"}</th>
+                              <th className="py-2 pr-3 text-right">{locale === "en" ? "Actual" : "Thực tế"}</th>
+                              <th className="py-2 pr-3">{locale === "en" ? "Status" : "Trạng thái"}</th>
+                              <th className="py-2 text-right">{locale === "en" ? "Inspect" : "Chi tiết"}</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-[#1a1a1a] font-mono text-[11px] tabular-nums">
+                          <tbody className="divide-y divide-slate-100/80 font-mono text-[11px] tabular-nums dark:divide-white/[0.06]">
                             {historyData.continuous_forecasts.slice(0, 30).map((row) => (
-                              <tr key={row.forecast_id} className="hover:bg-[#151515]">
-                                <td className="py-2 pr-3 text-white">{row.forecast_id}</td>
-                                <td className="py-2 pr-3 text-[#A1A1AA]">
+                              <tr
+                                key={row.forecast_id}
+                                className="transition-colors hover:bg-white/50 dark:hover:bg-white/[0.04]"
+                              >
+                                <td className="py-2 pr-3 text-slate-900 dark:text-white">{row.forecast_id}</td>
+                                <td className="py-2 pr-3 text-slate-500 dark:text-zinc-400">
                                   {formatShortTime(row.forecasted_at_utc)}
                                 </td>
-                                <td className="py-2 pr-3 text-[#A1A1AA]">
+                                <td className="py-2 pr-3 text-slate-500 dark:text-zinc-400">
                                   {formatShortTime(row.target_effective_at_local)}
                                 </td>
-                                <td className="py-2 pr-3 text-right text-white">
+                                <td className="py-2 pr-3 text-right font-semibold text-sky-700 dark:text-sky-300">
                                   {formatVnd(row.scenario_no_bog, "")}
                                 </td>
-                                <td className="py-2 pr-3 text-right text-[#A1A1AA]">
+                                <td className="py-2 pr-3 text-right text-slate-600 dark:text-zinc-300">
                                   {row.scenario_with_bog !== null
                                     ? formatVnd(row.scenario_with_bog, "")
                                     : "—"}
                                 </td>
-                                <td className="py-2 pr-3 text-right text-[#A1A1AA]">
+                                <td className="py-2 pr-3 text-right text-emerald-700 dark:text-emerald-400">
                                   {row.actual_price !== null ? formatVnd(row.actual_price, "") : "—"}
                                 </td>
-                                <td className="py-2 pr-3 text-[#A1A1AA]">{row.status}</td>
+                                <td className="py-2 pr-3 text-slate-500 dark:text-zinc-400">{row.status}</td>
                                 <td className="py-2 text-right">
                                   <button
                                     type="button"
@@ -1310,9 +1485,9 @@ export function PetroTwinWorkspace() {
                                       setSelectedLoggedRow(row);
                                       setSection("forecast");
                                     }}
-                                    className="border border-[#262626] bg-[#080808] px-2 py-0.5 text-[10px] text-white hover:border-white"
+                                    className="rounded-full border border-slate-300/80 bg-white/70 px-2.5 py-0.5 text-[10px] font-medium text-slate-800 transition hover:border-sky-500 hover:text-sky-700 dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:hover:border-sky-400"
                                   >
-                                    LOAD
+                                    {locale === "en" ? "LOAD" : "XEM"}
                                   </button>
                                 </td>
                               </tr>
@@ -1328,8 +1503,8 @@ export function PetroTwinWorkspace() {
               {/* 05 · BOG ANALYSIS */}
               {section === "bog" && (
                 <section className="space-y-4">
-                  <div className="border border-amber-800/70 bg-[#151108] px-4 py-3 text-xs text-amber-200">
-                    <span className="font-mono font-semibold uppercase tracking-wider text-amber-400">
+                  <div className="rounded-2xl border border-amber-300/70 bg-amber-50/75 px-5 py-3.5 text-xs text-amber-900 backdrop-blur-md dark:border-amber-400/25 dark:bg-amber-950/30 dark:text-amber-200">
+                    <span className="font-mono font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                       BOG GOVERNANCE NOTICE:
                     </span>{" "}
                     With-BOG scenarios are activated strictly when the BOG probability model
@@ -1387,9 +1562,9 @@ export function PetroTwinWorkspace() {
               {/* 07 · RECONCILIATION */}
               {section === "reconciliation" && (
                 <section className="space-y-4">
-                  <div className="flex items-center justify-between border border-[#262626] bg-[#101010] px-4 py-3">
+                  <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4">
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+                      <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-300">
                         ACTUAL-VS-FORECAST RECONCILIATION ({reconcileHistory?.count ?? 0} RUNS)
                       </div>
                     </div>
@@ -1397,7 +1572,7 @@ export function PetroTwinWorkspace() {
                       type="button"
                       disabled={reconciling}
                       onClick={() => void triggerReconciliation()}
-                      className="border border-white bg-white px-3 py-1 font-mono text-[11px] font-semibold uppercase text-black hover:bg-[#d4d4d8] disabled:opacity-50"
+                      className="rounded-full bg-sky-600 px-4 py-1.5 font-mono text-[11px] font-semibold uppercase text-white transition hover:bg-sky-700 disabled:opacity-50"
                     >
                       {reconciling ? "RECONCILING..." : "RUN RECONCILIATION"}
                     </button>
@@ -1406,9 +1581,9 @@ export function PetroTwinWorkspace() {
                   {!reconcileHistory?.runs?.length ? (
                     <EmptyPanel message="No reconciliation runs recorded yet." />
                   ) : (
-                    <div className="overflow-x-auto border border-[#262626] bg-[#101010]">
-                      <table className="min-w-full divide-y divide-[#262626] text-left text-xs">
-                        <thead className="bg-[#080808] font-mono text-[10px] uppercase text-[#71717A]">
+                    <div className="glass-panel overflow-x-auto rounded-2xl">
+                      <table className="min-w-full divide-y divide-slate-200/70 text-left text-xs dark:divide-white/[0.08]">
+                        <thead className="bg-white/40 font-mono text-[10px] uppercase text-slate-500 dark:bg-white/[0.03] dark:text-zinc-400">
                           <tr>
                             <th className="px-4 py-2.5">Run ID</th>
                             <th className="px-4 py-2.5">Reconciled (UTC)</th>
@@ -1418,23 +1593,26 @@ export function PetroTwinWorkspace() {
                             <th className="px-4 py-2.5">Retrain Flag</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#1a1a1a] font-mono text-[11px] tabular-nums">
+                        <tbody className="divide-y divide-slate-100/80 font-mono text-[11px] tabular-nums dark:divide-white/[0.06]">
                           {reconcileHistory.runs.map((run) => (
-                            <tr key={run.reconciliation_id} className="hover:bg-[#151515]">
-                              <td className="px-4 py-2 text-white">{run.reconciliation_id}</td>
-                              <td className="px-4 py-2 text-[#A1A1AA]">
+                            <tr
+                              key={run.reconciliation_id}
+                              className="transition-colors hover:bg-white/50 dark:hover:bg-white/[0.04]"
+                            >
+                              <td className="px-4 py-2 text-slate-900 dark:text-white">{run.reconciliation_id}</td>
+                              <td className="px-4 py-2 text-slate-500 dark:text-zinc-400">
                                 {formatShortTime(run.reconciled_at_utc)}
                               </td>
-                              <td className="px-4 py-2 text-right text-white">
+                              <td className="px-4 py-2 text-right text-slate-900 dark:text-white">
                                 {run.matched_count}/{run.total_reconciled_count}
                               </td>
-                              <td className="px-4 py-2 text-right text-white">{run.mae ?? "—"}</td>
-                              <td className="px-4 py-2 text-right text-white">{run.rmse ?? "—"}</td>
+                              <td className="px-4 py-2 text-right text-slate-900 dark:text-white">{run.mae ?? "—"}</td>
+                              <td className="px-4 py-2 text-right text-slate-900 dark:text-white">{run.rmse ?? "—"}</td>
                               <td className="px-4 py-2">
                                 {run.retrain_recommended ? (
-                                  <span className="text-amber-400">RECOMMENDED</span>
+                                  <span className="text-amber-600 dark:text-amber-400">RECOMMENDED</span>
                                 ) : (
-                                  <span className="text-emerald-400">NO</span>
+                                  <span className="text-emerald-600 dark:text-emerald-400">NO</span>
                                 )}
                               </td>
                             </tr>
@@ -1479,7 +1657,6 @@ export function PetroTwinWorkspace() {
                   statusData={statusData}
                 />
               )}
-              </div>
             </>
           )}
         </main>
