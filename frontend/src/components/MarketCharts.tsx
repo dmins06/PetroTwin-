@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { formatChartAxisDate, formatChartDateTime } from "@/lib/chartSeries";
 import {
   computePresetViewport,
@@ -76,8 +77,8 @@ function InteractiveMarketChartCard({
 
   if (points.length === 0) {
     return (
-      <div className="w-full rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319] sm:p-5">
-        <div className="mb-2 flex items-center justify-between border-b border-slate-200/80 pb-3 dark:border-[#1E232D]">
+      <div className="glass-panel w-full rounded-2xl p-4 sm:p-5">
+        <div className="mb-2 flex items-center justify-between border-b border-slate-200/70 pb-3 dark:border-white/[0.08]">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
             <p className="text-xs text-slate-500 dark:text-[#848E9C]">{subtitle}</p>
@@ -116,21 +117,25 @@ function InteractiveMarketChartCard({
   const vals = domainPoints.map((p) => p.value);
   const minVal = Math.min(...vals);
   const maxVal = Math.max(...vals);
-  const pad = Math.max((maxVal - minVal) * 0.14, minVal * 0.01 || 1);
+  const pad = Math.max((maxVal - minVal) * 0.16, minVal * 0.012 || 1);
   const yMin = Math.max(0, minVal - pad);
   const yMax = maxVal + pad;
 
   const width = 1200;
   const height = 450;
-  const ml = 80;
-  const mr = 28;
-  const mt = 24;
-  const mb = 44;
+  const ml = 88;
+  const mr = 44;
+  const mt = 30;
+  const mb = 50;
   const innerW = width - ml - mr;
   const innerH = height - mt - mb;
+  const plotPadLeft = 24;
+  const plotPadRight = 52;
+  const dataLeft = ml + plotPadLeft;
+  const dataW = Math.max(innerW - plotPadLeft - plotPadRight, 1);
   const clipId = `clip-${title.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()}`;
 
-  const xPos = (ms: number) => ml + ((ms - winMinTs) / winSpan) * innerW;
+  const xPos = (ms: number) => dataLeft + ((ms - winMinTs) / winSpan) * dataW;
   const yPos = (val: number) => mt + ((yMax - val) / (yMax - yMin || 1)) * innerH;
 
   const actualPath = actualPoints
@@ -161,10 +166,10 @@ function InteractiveMarketChartCard({
 
   const getPlotMetrics = (clientX: number) => {
     const rect = svgRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return { plotWidthPx: innerW, ratio: 0.5 };
+    if (!rect || rect.width <= 0) return { plotWidthPx: dataW, ratio: 0.5 };
     const scaleX = rect.width / width;
-    const plotLeft = rect.left + ml * scaleX;
-    const plotWidthPx = Math.max(innerW * scaleX, 1);
+    const plotLeft = rect.left + dataLeft * scaleX;
+    const plotWidthPx = Math.max(dataW * scaleX, 1);
     const ratio = Math.min(Math.max((clientX - plotLeft) / plotWidthPx, 0), 1);
     return { plotWidthPx, ratio };
   };
@@ -278,10 +283,10 @@ function InteractiveMarketChartCard({
   return (
     <article
       aria-label={title}
-      className="w-full rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319] sm:p-5"
+      className="glass-panel w-full rounded-2xl p-4 sm:p-5"
     >
       {/* Top Header: Title + Source on Left, Large Latest Value on Top Right */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/80 pb-3.5 dark:border-[#1E232D]">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/70 pb-3.5 dark:border-white/[0.08]">
         <div>
           <div className="flex items-center gap-2">
             <span
@@ -367,60 +372,48 @@ function InteractiveMarketChartCard({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div
-            role="group"
-            aria-label={`${title} ${locale === "en" ? "time range" : "khoảng thời gian"}`}
-            className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-[#1E232D] dark:bg-[#0B0D10]"
-          >
-            {TIME_RANGE_PRESETS.map((p) => {
-              const active = preset === p;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => handlePresetClick(p)}
-                  aria-pressed={active}
-                  className={`rounded px-2.5 py-1 font-mono text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
-                    active
-                      ? "bg-slate-900 text-white dark:bg-[#1E232D] dark:text-white"
-                      : "text-slate-600 hover:text-slate-900 dark:text-[#848E9C] dark:hover:text-white"
-                  }`}
-                >
-                  {p}
-                </button>
-              );
-            })}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="overflow-visible">
+            <GlassTabs
+              aria-label={`${title} ${locale === "en" ? "time range" : "khoảng thời gian"}`}
+              size="sm"
+              value={preset}
+              onValueChange={(val) => handlePresetClick(val)}
+              options={TIME_RANGE_PRESETS.map((p) => ({
+                value: p,
+                label: p,
+              }))}
+            />
           </div>
 
-          <button
-            type="button"
+          <GlassButton
+            size="sm"
             onClick={() => handleZoomButton(0.75)}
             aria-label={locale === "en" ? "Zoom in" : "Phóng to"}
-            className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-medium text-slate-600 hover:text-slate-900 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:text-white"
+            className="min-w-8 !px-0 font-mono text-sm"
           >
             +
-          </button>
-          <button
-            type="button"
+          </GlassButton>
+          <GlassButton
+            size="sm"
             onClick={() => handleZoomButton(1.33)}
             aria-label={locale === "en" ? "Zoom out" : "Thu nhỏ"}
-            className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-medium text-slate-600 hover:text-slate-900 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:text-white"
+            className="min-w-8 !px-0 font-mono text-sm"
           >
             −
-          </button>
-          <button
-            type="button"
+          </GlassButton>
+          <GlassButton
+            size="sm"
             onClick={() => handlePresetClick("ALL")}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#848E9C] dark:hover:text-white"
+            className="text-xs"
           >
             {locale === "en" ? "Reset" : "Đặt lại"}
-          </button>
+          </GlassButton>
         </div>
       </div>
 
       {/* Large Full-Width Interactive SVG Canvas (440px+ desktop, min 320px mobile, zero page horizontal scroll) */}
-      <div className="relative mt-3 w-full overflow-hidden">
+      <div className="relative mt-3 w-full overflow-hidden rounded-xl border border-slate-200/60 bg-white/30 px-2 py-1 dark:border-white/[0.06] dark:bg-black/15">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
@@ -444,7 +437,7 @@ function InteractiveMarketChartCard({
         >
           <defs>
             <clipPath id={clipId}>
-              <rect x={ml} y={mt} width={innerW} height={innerH} />
+              <rect x={ml} y={mt - 12} width={innerW} height={innerH + 24} />
             </clipPath>
           </defs>
 
@@ -595,7 +588,7 @@ function InteractiveMarketChartCard({
       </div>
 
       {/* Fixed Unified Tooltip Bar (Timestamp, Value, Source, Actual/Forecast, Model Version) */}
-      <div className="mt-3 flex min-h-[42px] flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs dark:border-[#1E232D] dark:bg-[#0B0D10]">
+      <div className="mt-3 flex min-h-[42px] flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/55 px-3.5 py-2 text-xs dark:border-white/[0.08] dark:bg-white/[0.04]">
         {hovered ? (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

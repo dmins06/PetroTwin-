@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import React, { useEffect } from "react";
+import { GlassTabs } from "@/components/liquid-glass";
 import { UI_TEXT, type Locale } from "@/lib/i18n";
 
 export type SectionId =
@@ -144,44 +145,33 @@ export function TradingSidebar({
   };
 
   const renderNavItems = (isCollapsed: boolean) => (
-    <nav aria-label={t.navTitle} className="flex-1 overflow-y-auto px-2.5 py-3">
-      <ul className="space-y-1">
-        {NAV_ITEMS.map((item) => {
-          const active = section === item.id;
-          const label = t.nav[item.key];
-          return (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => handleSelect(item.id)}
-                aria-current={active ? "page" : undefined}
-                title={isCollapsed ? label : undefined}
-                className={`group relative flex w-full items-center rounded-lg py-2.5 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
-                  isCollapsed ? "justify-center px-2" : "gap-3 pl-3.5 pr-3"
-                } ${
-                  active
-                    ? "bg-sky-50 font-semibold text-sky-700 dark:bg-[#3B82F6]/15 dark:text-white"
-                    : "font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#848E9C] dark:hover:bg-[#161A22] dark:hover:text-[#EAECEF]"
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-1.5 left-0 w-1 rounded-r bg-sky-600 dark:bg-[#3B82F6]"
-                  />
-                )}
-                <NavIcon id={item.id} active={active} />
-                {!isCollapsed && <span className="truncate">{label}</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+    <nav aria-label={t.navTitle} className="flex-1 overflow-visible px-2.5 py-4">
+      <div className="overflow-visible">
+        <GlassTabs
+          aria-label={t.navTitle}
+          orientation="vertical"
+          size="lg"
+          value={NAV_ITEMS.some((i) => i.id === section) ? section : "overview"}
+          onValueChange={(next) => handleSelect(next)}
+          highlightClassName="bg-white/90 dark:bg-sky-500/25"
+          className={`w-full ${isCollapsed ? "[&_[role=radio]]:!px-0" : "[&_[role=radio]]:!justify-start [&_[role=radio]]:!px-3.5"}`}
+          options={NAV_ITEMS.map((item) => {
+            const active = section === item.id;
+            const label = t.nav[item.key];
+            return {
+              value: item.id,
+              icon: <NavIcon id={item.id} active={active} />,
+              label: isCollapsed ? "" : <span className="truncate">{label}</span>,
+              "aria-label": label,
+            };
+          })}
+        />
+      </div>
     </nav>
   );
 
   const renderStatusFooter = (isCollapsed: boolean) => (
-    <div className="border-t border-slate-200 px-3 py-3 text-xs dark:border-[#1E232D]">
+    <div className="border-t border-slate-200 px-3 pb-14 pt-3 text-xs dark:border-[#1E232D] lg:pb-12">
       {isCollapsed ? (
         <div
           className="flex justify-center"
@@ -240,11 +230,11 @@ export function TradingSidebar({
 
   return (
     <>
-      {/* Desktop Collapsible Sidebar (236px expanded, 68px icon rail) */}
+      {/* Desktop Collapsible Frosted Glass Sidebar (236px expanded, 68px icon rail) */}
       <aside
         aria-label={t.navTitle}
         data-collapsed={collapsed ? "true" : "false"}
-        className={`hidden shrink-0 border-r border-slate-200 bg-white text-slate-800 transition-[width] duration-200 dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#EAECEF] lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col ${
+        className={`glass-panel hidden shrink-0 rounded-none border-y-0 border-l-0 text-slate-800 transition-[width] duration-200 dark:text-[#EAECEF] lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col ${
           collapsed ? "w-[68px]" : "w-[236px]"
         }`}
       >
@@ -312,7 +302,7 @@ export function TradingSidebar({
             onClick={onCloseMobile}
             className="fixed inset-0 bg-black/60 backdrop-blur-[1px]"
           />
-          <aside className="relative z-10 flex h-full w-[250px] max-w-[82vw] flex-col border-r border-slate-200 bg-white text-slate-800 shadow-xl dark:border-[#1E232D] dark:bg-[#0B0D10] dark:text-[#EAECEF]">
+          <aside className="glass-panel relative z-10 flex h-full w-[250px] max-w-[82vw] flex-col rounded-r-3xl text-slate-800 shadow-2xl dark:text-[#EAECEF]">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-3.5 dark:border-[#1E232D]">
               <Image
                 src="/petrotwin-logo.jpg"

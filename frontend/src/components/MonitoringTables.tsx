@@ -22,16 +22,16 @@ function MetricGroupTable({
 }) {
   const entries = Object.entries(rows ?? {});
   return (
-    <div className="border border-[#262626] bg-[#101010] p-4">
-      <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">{title}</div>
+    <div className="glass-panel rounded-2xl p-5">
+      <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500 dark:text-zinc-400">{title}</div>
       {entries.length === 0 ? (
         <div className="mt-3">
           <EmptyPanel message="No reconciled live forecast records available yet for this breakdown." />
         </div>
       ) : (
-        <div className="mt-2 overflow-x-auto">
-          <table className="min-w-full divide-y divide-[#262626] text-left text-xs">
-            <thead className="font-mono text-[10px] uppercase text-[#71717A]">
+        <div className="mt-3 overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200/70 text-left text-xs dark:divide-white/[0.08]">
+            <thead className="font-mono text-[10px] uppercase text-slate-500 dark:text-zinc-400">
               <tr>
                 <th className="py-2 pr-4">Segment</th>
                 <th className="py-2 pr-4 text-right">Count</th>
@@ -41,17 +41,17 @@ function MetricGroupTable({
                 <th className="py-2 text-right">Dir. Acc</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1a1a1a] font-mono text-[11px] tabular-nums">
+            <tbody className="divide-y divide-slate-100/80 font-mono text-[11px] tabular-nums dark:divide-white/[0.06]">
               {entries.map(([key, m]) => (
-                <tr key={key} className="hover:bg-[#151515]">
-                  <td className="py-2 pr-4 font-sans text-xs text-white">
+                <tr key={key} className="transition-colors hover:bg-white/50 dark:hover:bg-white/[0.04]">
+                  <td className="py-2 pr-4 font-sans text-xs font-medium text-slate-900 dark:text-white">
                     {keyFormatter ? keyFormatter(key) : key}
                   </td>
-                  <td className="py-2 pr-4 text-right text-[#A1A1AA]">{m.count ?? "—"}</td>
-                  <td className="py-2 pr-4 text-right text-white">{fmtNum(m.mae)}</td>
-                  <td className="py-2 pr-4 text-right text-white">{fmtNum(m.rmse)}</td>
-                  <td className="py-2 pr-4 text-right text-[#A1A1AA]">{fmtNum(m.mape)}</td>
-                  <td className="py-2 text-right text-[#A1A1AA]">
+                  <td className="py-2 pr-4 text-right text-slate-500 dark:text-zinc-400">{m.count ?? "—"}</td>
+                  <td className="py-2 pr-4 text-right text-slate-900 dark:text-white">{fmtNum(m.mae)}</td>
+                  <td className="py-2 pr-4 text-right text-slate-900 dark:text-white">{fmtNum(m.rmse)}</td>
+                  <td className="py-2 pr-4 text-right text-slate-500 dark:text-zinc-400">{fmtNum(m.mape)}</td>
+                  <td className="py-2 text-right text-slate-500 dark:text-zinc-400">
                     {typeof m.directional_accuracy === "number"
                       ? `${(m.directional_accuracy * 100).toFixed(1)}%`
                       : "—"}
@@ -96,8 +96,8 @@ export function ModelPerformanceView({ metrics }: { metrics: MonitoringMetricsRe
       </div>
 
       {/* T42 Independent Benchmark Reconciliation Table */}
-      <div className="border border-[#262626] bg-[#101010] p-4">
-        <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+      <div className="glass-panel rounded-2xl p-5">
+        <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500 dark:text-zinc-400">
           T42 INDEPENDENT BENCHMARK RECONCILIATION (OOF PRE-2026)
         </div>
         {t42Rows.length === 0 ? (
@@ -105,9 +105,9 @@ export function ModelPerformanceView({ metrics }: { metrics: MonitoringMetricsRe
             <EmptyPanel message="No T42 benchmark reconciliation rows returned." />
           </div>
         ) : (
-          <div className="mt-2 overflow-x-auto">
-            <table className="min-w-full divide-y divide-[#262626] text-left text-xs">
-              <thead className="font-mono text-[10px] uppercase text-[#71717A]">
+          <div className="mt-3 overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200/70 text-left text-xs dark:divide-white/[0.08]">
+              <thead className="font-mono text-[10px] uppercase text-slate-500 dark:text-zinc-400">
                 <tr>
                   <th className="py-2 pr-3">Mode</th>
                   <th className="py-2 pr-3">Model</th>
@@ -117,15 +117,15 @@ export function ModelPerformanceView({ metrics }: { metrics: MonitoringMetricsRe
                   <th className="py-2 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1a1a1a] font-mono text-[11px] tabular-nums">
+              <tbody className="divide-y divide-slate-100/80 font-mono text-[11px] tabular-nums dark:divide-white/[0.06]">
                 {t42Rows.slice(0, 12).map((row, idx) => (
-                  <tr key={idx} className="hover:bg-[#151515]">
-                    <td className="py-1.5 pr-3 text-[#A1A1AA]">{String(row.validation_mode ?? "—")}</td>
-                    <td className="py-1.5 pr-3 text-white">{String(row.model_name ?? "—")}</td>
-                    <td className="py-1.5 pr-3 text-right text-white">{fmtNum(row.reported_mae)}</td>
-                    <td className="py-1.5 pr-3 text-right text-white">{fmtNum(row.independent_mae)}</td>
-                    <td className="py-1.5 pr-3 text-right text-[#A1A1AA]">{fmtNum(row.reported_rmse)}</td>
-                    <td className="py-1.5 text-right text-emerald-400">
+                  <tr key={idx} className="transition-colors hover:bg-white/50 dark:hover:bg-white/[0.04]">
+                    <td className="py-1.5 pr-3 text-slate-500 dark:text-zinc-400">{String(row.validation_mode ?? "—")}</td>
+                    <td className="py-1.5 pr-3 text-slate-900 dark:text-white">{String(row.model_name ?? "—")}</td>
+                    <td className="py-1.5 pr-3 text-right text-slate-900 dark:text-white">{fmtNum(row.reported_mae)}</td>
+                    <td className="py-1.5 pr-3 text-right text-slate-900 dark:text-white">{fmtNum(row.independent_mae)}</td>
+                    <td className="py-1.5 pr-3 text-right text-slate-500 dark:text-zinc-400">{fmtNum(row.reported_rmse)}</td>
+                    <td className="py-1.5 text-right text-emerald-600 dark:text-emerald-400">
                       {String(row.status ?? "MATCH")}
                     </td>
                   </tr>
@@ -172,18 +172,18 @@ export function MLOpsMonitoringView({
         <MetricCard label="Active Alerts" value={String(alerts.length)} sublabel="Monitoring warnings" />
       </div>
 
-      <div className="border border-[#262626] bg-[#101010] p-4">
-        <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+      <div className="glass-panel rounded-2xl p-5">
+        <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500 dark:text-zinc-400">
           ACTIVE MONITORING ALERTS & WARNINGS
         </div>
         {alerts.length === 0 ? (
-          <p className="mt-2 text-xs text-emerald-400">No active monitoring alerts.</p>
+          <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">No active monitoring alerts.</p>
         ) : (
-          <div className="mt-2 divide-y divide-[#1a1a1a]">
+          <div className="mt-2 divide-y divide-slate-200/60 dark:divide-white/[0.06]">
             {alerts.map((alert, i) => (
-              <div key={i} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-                <span className="font-mono text-amber-400">{String(alert.code ?? alert.type ?? "ALERT")}</span>
-                <span className="text-[#D4D4D8]">{String(alert.message ?? JSON.stringify(alert))}</span>
+              <div key={i} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <span className="font-mono text-amber-600 dark:text-amber-400">{String(alert.code ?? alert.type ?? "ALERT")}</span>
+                <span className="text-slate-700 dark:text-zinc-200">{String(alert.message ?? JSON.stringify(alert))}</span>
               </div>
             ))}
           </div>
@@ -216,15 +216,15 @@ export function SystemHealthView({
   ];
 
   return (
-    <div className="border border-[#262626] bg-[#101010] p-4">
-      <div className="font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
+    <div className="glass-panel rounded-2xl p-5">
+      <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500 dark:text-zinc-400">
         SYSTEM HEALTH (/health) & READINESS (/ready)
       </div>
-      <div className="mt-3 divide-y divide-[#1a1a1a] text-xs">
+      <div className="mt-3 divide-y divide-slate-200/60 text-xs dark:divide-white/[0.06]">
         {rows.map(([k, v]) => (
-          <div key={k} className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-3">
-            <span className="font-mono text-[11px] uppercase text-[#71717A]">{k}</span>
-            <span className="font-mono text-white sm:col-span-2">{v}</span>
+          <div key={k} className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-3">
+            <span className="font-mono text-[11px] uppercase text-slate-500 dark:text-zinc-400">{k}</span>
+            <span className="font-mono text-slate-900 dark:text-white sm:col-span-2">{v}</span>
           </div>
         ))}
       </div>

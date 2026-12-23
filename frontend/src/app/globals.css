@@ -1,12 +1,11 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @layer base {
   :root {
-    --bg-app: #f4f6f9;
-    --bg-surface: #ffffff;
-    --bg-elevated: #f8fafc;
+    --bg-app: #eef3f9;
+    --bg-surface: rgba(255, 255, 255, 0.72);
+    --bg-elevated: rgba(248, 250, 252, 0.78);
     --border-subtle: rgba(15, 23, 42, 0.1);
     --text-primary: #0f172a;
     --text-secondary: #475569;
@@ -14,14 +13,15 @@
     color-scheme: light;
   }
 
-  html.dark {
-    --bg-app: #0b0d10;
-    --bg-surface: #101319;
-    --bg-elevated: #161a22;
-    --border-subtle: #1e232d;
-    --text-primary: #eaecef;
-    --text-secondary: #848e9c;
-    --text-muted: #5e6673;
+  html.dark,
+  html[data-theme="dark"] {
+    --bg-app: #060912;
+    --bg-surface: rgba(15, 20, 32, 0.68);
+    --bg-elevated: rgba(22, 28, 44, 0.76);
+    --border-subtle: rgba(255, 255, 255, 0.1);
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
     color-scheme: dark;
   }
 
@@ -31,7 +31,7 @@
     color: var(--text-primary);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
-    transition: background-color 150ms ease, color 150ms ease;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   * {
@@ -39,7 +39,7 @@
   }
 
   ::selection {
-    background-color: rgba(34, 197, 94, 0.25);
+    background-color: rgba(14, 165, 233, 0.25);
   }
 
   :focus-visible {
@@ -52,6 +52,68 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Layered radial + linear gradient backdrop (NO conic-gradient) so WebGL2 glass lenses visibly refract depth */
+.liquid-backdrop {
+  background-color: #eaf1f8;
+  background-image:
+    radial-gradient(ellipse 68% 52% at 12% 8%, rgba(56, 189, 248, 0.28), transparent 62%),
+    radial-gradient(ellipse 58% 48% at 88% 14%, rgba(16, 185, 129, 0.22), transparent 60%),
+    radial-gradient(ellipse 64% 50% at 52% 94%, rgba(99, 102, 241, 0.18), transparent 64%),
+    linear-gradient(155deg, #f5f8fc 0%, #e7eff8 48%, #edf4f7 100%);
+  background-attachment: fixed;
+}
+
+html.dark .liquid-backdrop,
+html[data-theme="dark"] .liquid-backdrop {
+  background-color: #050811;
+  background-image:
+    radial-gradient(ellipse 64% 48% at 14% 10%, rgba(14, 165, 233, 0.26), transparent 62%),
+    radial-gradient(ellipse 56% 46% at 88% 16%, rgba(16, 185, 129, 0.2), transparent 60%),
+    radial-gradient(ellipse 60% 48% at 50% 96%, rgba(99, 102, 241, 0.22), transparent 64%),
+    linear-gradient(155deg, #060913 0%, #0a1120 48%, #070c16 100%);
+  background-attachment: fixed;
+}
+
+/* Lightweight CSS frosted glass for static layout panels, sticky headers, and sidebars */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 8px 30px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+html.dark .glass-panel,
+html[data-theme="dark"] .glass-panel {
+  background: rgba(14, 19, 30, 0.66);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 10px 34px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Hide native scrollbar inside Liquid Glass dropdown popups and prevent option text wrapping */
+[data-glass-popup],
+[data-glass-popup] * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+[data-glass-popup]::-webkit-scrollbar,
+[data-glass-popup] *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+[data-glass-popup] [role="option"] {
+  white-space: nowrap;
+}
+
 /* Light-mode compatibility overrides for legacy dark-only terminal sub-panels */
 html:not(.dark) .pt-legacy-dark :not(button).text-white,
 html:not(.dark) .pt-legacy-dark :not(button).text-zinc-100,
@@ -61,8 +123,10 @@ html:not(.dark) .pt-legacy-dark :not(button).text-zinc-200 {
 
 html:not(.dark) .pt-legacy-dark [class*="bg-[#101010]"],
 html:not(.dark) .pt-legacy-dark [class*="bg-[#0e1014]"],
-html:not(.dark) .pt-legacy-dark [class*="bg-[#0c0c0c]"] {
-  background-color: #ffffff !important;
+html:not(.dark) .pt-legacy-dark [class*="bg-[#0c0c0c]"],
+html:not(.dark) .pt-legacy-dark [class*="bg-[#101319]"] {
+  background-color: rgba(255, 255, 255, 0.76) !important;
+  backdrop-filter: blur(12px) saturate(140%);
   color: #0f172a !important;
 }
 
@@ -70,7 +134,7 @@ html:not(.dark) .pt-legacy-dark [class*="bg-[#080808]"],
 html:not(.dark) .pt-legacy-dark [class*="bg-[#07080a]"],
 html:not(.dark) .pt-legacy-dark [class*="bg-[#050505]"],
 html:not(.dark) .pt-legacy-dark [class*="bg-[#151515]"] {
-  background-color: #f1f5f9 !important;
+  background-color: rgba(241, 245, 249, 0.82) !important;
   color: #0f172a !important;
 }
 
@@ -111,7 +175,7 @@ html:not(.dark) .pt-legacy-dark .text-amber-400 {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-app);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {

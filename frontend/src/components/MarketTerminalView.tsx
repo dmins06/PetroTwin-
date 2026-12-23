@@ -142,7 +142,7 @@ export function MarketTerminalView({
       {/* 6 Balanced Market KPI Cards */}
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
         {/* 1. Brent Crude Oil */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+        <div className="glass-panel rounded-2xl px-4 py-3">
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
             Brent Crude Oil
           </div>
@@ -172,7 +172,7 @@ export function MarketTerminalView({
         </div>
 
         {/* 2. USD / VND */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+        <div className="glass-panel rounded-2xl px-4 py-3">
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
             USD / VND
           </div>
@@ -204,7 +204,7 @@ export function MarketTerminalView({
         </div>
 
         {/* 3. Actual Price (Selected Product) */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+        <div className="glass-panel rounded-2xl px-4 py-3">
           <div className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
             {locale === "en" ? "Actual Price" : "Giá thực tế"}
           </div>
@@ -224,7 +224,7 @@ export function MarketTerminalView({
         </div>
 
         {/* 4. Latest Forecast */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+        <div className="glass-panel rounded-2xl px-4 py-3">
           <div className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
             {locale === "en" ? "Latest Forecast" : "Forecast mới nhất"}
           </div>
@@ -242,7 +242,7 @@ export function MarketTerminalView({
         </div>
 
         {/* 5. Actual vs Forecast Spread */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+        <div className="glass-panel rounded-2xl px-4 py-3">
           <div className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
             {locale === "en" ? "Spread (F - A)" : "Chênh lệch"}
           </div>
@@ -267,7 +267,7 @@ export function MarketTerminalView({
         </div>
 
         {/* 6. Forecast Effective Period */}
-        <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-[#1E232D] dark:bg-[#101319]">
+        <div className="glass-panel rounded-2xl px-4 py-3">
           <div className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-[#848E9C]">
             {locale === "en" ? "Effective Period" : "Hiệu lực forecast"}
           </div>
@@ -316,8 +316,8 @@ export function MarketTerminalView({
       />
 
       {/* Forecast History Table (Newest First, Paginated, Synchronized with product_id) */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-[#1E232D] dark:bg-[#101319]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-[#1E232D]">
+      <div className="glass-panel rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3 dark:border-white/[0.08]">
           <div>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               {locale === "en"
@@ -437,8 +437,8 @@ export function MarketTerminalView({
 
       {/* 4-Product Live Comparison Matrix (Interactive Product Switcher) */}
       {forecastBatch && forecastBatch.forecasts.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-[#1E232D] dark:bg-[#101319]">
-          <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-[#1E232D]">
+        <div className="glass-panel overflow-x-auto rounded-2xl">
+          <div className="flex items-center justify-between border-b border-slate-200/70 px-5 py-3 dark:border-white/[0.08]">
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-[#B7BDC6]">
               {locale === "en"
                 ? "4-Product Persisted Forecast Matrix"
