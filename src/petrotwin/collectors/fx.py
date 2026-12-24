@@ -328,9 +328,12 @@ def _parse_algolab_html(html: str) -> tuple[int, date]:
             raise FXSourceSchemaError("Algolab Dataset date does not match description date")
 
         # Confirm the Dataset values are also present in the rendered page.
+        # Algolab may format thousands with either comma (25,719) or Vietnamese dot (25.719).
         normalized_text = re.sub(r"\s+", " ", visible_text)
+        rate_comma = f"{rate:,}"
+        rate_dot = rate_comma.replace(",", ".")
         display_rate = re.search(
-            rf"(?<!\d){rate:,}(?!\d)|(?<!\d){rate}(?!\d)",
+            rf"(?<!\d)(?:{re.escape(rate_comma)}|{re.escape(rate_dot)}|{rate})(?!\d)",
             normalized_text,
         )
         display_date = observation_date.strftime("%d/%m/%Y")

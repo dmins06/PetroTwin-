@@ -273,19 +273,54 @@ def _parse_comeco_html(
                     effective date is in the future,
                     or any of the 4 target products is missing, or duplicate/invalid.
     """
+    if not isinstance(html, str) or not html.strip():
+        raise ValueError("COMECO HTML response is empty.")
+
     soup = BeautifulSoup(html, "html.parser")
 
-    # 1. Semantic anchor: find section title "Giá bán lẻ xăng dầu"
-    title_elem = soup.find(string=re.compile(r"Giá\s+bán\s+lẻ\s+xăng\s+dầu", re.I))
-    if not title_elem:
+    # 1. Semantic anchor: prefer "Giá bán lẻ xăng dầu" (including text split across child tags),
+    #    then fall back to the adjustment banner ("Giá điều chỉnh từ ...") if the heading changed.
+    header_pattern = re.compile(r"Giá\s+bán\s+lẻ\s+xăng\s+dầu", re.I)
+    banner_pattern = re.compile(r"Giá\s+điều\s+chỉnh\s+từ", re.I)
+
+    container = None
+    title_elem = soup.find(string=header_pattern)
+    if title_elem is None:
+        for heading in soup.find_all(["h1", "h2", "h3", "h4", "span", "div"], class_=re.compile(r"section-title", re.I)):
+            if header_pattern.search(heading.get_text(separator=" ", strip=True)):
+                title_elem = heading
+                break
+    if title_elem is None:
+        for heading in soup.find_all(["h1", "h2", "h3", "h4"]):
+            if header_pattern.search(heading.get_text(separator=" ", strip=True)):
+                title_elem = heading
+                break
+
+    anchor_elem = title_elem
+    if anchor_elem is None:
+        banner_elem = soup.find(string=banner_pattern)
+        if banner_elem is None:
+            for tag in soup.find_all(["div", "p", "span", "strong"]):
+                if banner_pattern.search(tag.get_text(separator=" ", strip=True)):
+                    banner_elem = tag
+                    break
+        anchor_elem = banner_elem
+
+    if anchor_elem is None:
         raise ValueError("Could not find 'Giá bán lẻ xăng dầu' section header in COMECO page.")
 
-    # 2. Locate container (div.col-inner or closest semantic container)
-    container = title_elem.find_parent("div", class_="col-inner")
+    # 2. Locate container (div.col-inner or closest semantic container holding both banner and cards)
+    container = anchor_elem.find_parent("div", class_="col-inner")
     if not container:
-        container = title_elem.find_parent(["section", "div"])
+        container = anchor_elem.find_parent(["section", "div"])
     if not container:
         raise ValueError("Could not find pricing section container in COMECO page.")
+
+    # If the heading/banner sits inside a narrow wrapper without product cards, walk up once.
+    if not container.find(["h5", "h4", "h6"]):
+        parent_container = container.find_parent("div", class_="col-inner") or container.find_parent(["section", "div"])
+        if parent_container is not None and parent_container.find(["h5", "h4", "h6"]):
+            container = parent_container
 
     container_text = container.get_text(separator=" ", strip=True)
 
