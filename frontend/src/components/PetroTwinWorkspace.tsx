@@ -150,6 +150,7 @@ export function PetroTwinWorkspace() {
   }, [locale]);
 
   const [loading, setLoading] = useState(true);
+  const [wakingUp, setWakingUp] = useState(false);
   const [forecasting, setForecasting] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -171,19 +172,24 @@ export function PetroTwinWorkspace() {
     null
   );
 
-  const loadCoreData = useCallback(async () => {
+    const loadCoreData = useCallback(async () => {
     setLoading(true);
+    setWakingUp(false);
     setErrorMsg(null);
+    const wakeTimer = window.setTimeout(() => {
+      setWakingUp(true);
+    }, 5000);
     try {
-      const [h, r, s, p, m, rh] = await Promise.all([
-        petroTwinApi.getHealth(),
+      // Wake up Render Free backend first with a single /health call before fanning out
+      const h = await petroTwinApi.wakeUpHealth();
+      setHealth(h);
+      const [r, s, p, m, rh] = await Promise.all([
         petroTwinApi.getReady(),
         petroTwinApi.getStatus(),
         petroTwinApi.getProducts(),
         petroTwinApi.getMonitoringMetrics(),
         petroTwinApi.getReconciliationHistory(50),
       ]);
-      setHealth(h);
       setReadyInfo(r);
       setStatusData(s);
       setProductsData(p);
@@ -197,6 +203,8 @@ export function PetroTwinWorkspace() {
           : "Unable to connect to PetroTwin FastAPI backend."
       );
     } finally {
+      window.clearTimeout(wakeTimer);
+      setWakingUp(false);
       setLoading(false);
     }
   }, []);
@@ -598,7 +606,7 @@ export function PetroTwinWorkspace() {
           )}
 
           {loading ? (
-            <LoadingPanel label={t.loadingApi} />
+            <LoadingPanel label={wakingUp ? t.wakingApi : t.loadingApi} />
           ) : (
             <>
               {/* OVERVIEW — Operational Trading Terminal Layout */}
