@@ -608,14 +608,52 @@ class PetroTwinForecastService:
             "registry_drift_warning": warning,
         }
 
+    def get_liveness(self) -> dict[str, Any]:
+        """Process-only liveness check; never queries DB or upstream data sources."""
+        return {
+            "alive": True,
+            "status": "alive",
+            "service": "petrotwin-api",
+            "checked_at_utc": datetime.now(UTC).isoformat(),
+        }
+
     def get_health(self) -> dict[str, Any]:
-        freshness = self.get_freshness()
         loaded = self.package is not None and self.inference is not None
         manifest = self.package.manifest if self.package else {}
         models_meta = manifest.get("models", {})
         dataset_run_id = self._resolve_dataset_run_id()
         drift = self._detect_registry_drift()
-        status = "ok" if (loaded and not drift["registry_drift_detected"]) else "degraded"
+
+        dependencies: dict[str, str] = {
+            "model_package": "ok" if loaded else "unavailable",
+        }
+        any_stale = False
+        freshness_error: str | None = None
+        try:
+            freshness = self.get_freshness()
+            any_stale = bool(freshness.get("any_stale", False))
+            dependencies["data_freshness"] = "stale" if any_stale else "ok"
+        except Exception as exc:
+            freshness_error = f"{type(exc).__name__}: {exc}"
+            dependencies["data_freshness"] = "degraded"
+            logger.warning("Health check freshness query failed: %s", freshness_error)
+
+        db_ok = True
+        try:
+            self.store.ping()
+            dependencies["database"] = "ok"
+        except (OSError, RuntimeError, ValueError, sqlite3.Error, SQLAlchemyError) as exc:
+            db_ok = False
+            dependencies["database"] = "unavailable"
+            logger.warning("Health check database ping failed: %s", type(exc).__name__)
+
+        healthy = (
+            loaded
+            and db_ok
+            and freshness_error is None
+            and not drift["registry_drift_detected"]
+        )
+        status = "ok" if healthy else "degraded"
         return {
             "status": status,
             "service": "petrotwin-api",
@@ -626,7 +664,9 @@ class PetroTwinForecastService:
             "primary_model_version": models_meta.get("primary", {}).get("model_version"),
             "backup_model_version": models_meta.get("backup", {}).get("model_version"),
             "dataset_run_id": dataset_run_id,
-            "any_data_stale": bool(freshness["any_stale"]),
+            "any_data_stale": any_stale,
+            "freshness_error": freshness_error,
+            "dependencies": dependencies,
             "rollback_active": drift["rollback_active"],
             "registry_drift_detected": drift["registry_drift_detected"],
             "registry_active_package_id": drift["registry_active_package_id"],
@@ -645,18 +685,29 @@ class PetroTwinForecastService:
                 db_ok = False
                 db_error = f"Forecast log database unavailable: {exc}"
 
+        data_ok = True
+        data_error: str | None = None
+        if loaded and db_ok and self._using_tidb():
+            try:
+                self._fetch_tidb_latest_market_observations()
+            except RuntimeError as exc:
+                data_ok = False
+                data_error = str(exc)
+
         drift = self._detect_registry_drift() if (loaded and db_ok) else {
             "rollback_active": self._rollback_info is not None,
             "registry_drift_detected": self._rollback_info is not None,
             "registry_drift_warning": None,
         }
 
-        ready = loaded and db_ok
+        ready = loaded and db_ok and data_ok
         reason: str | None = None
         if not loaded:
             reason = self._load_error or "Model package not loaded."
         elif not db_ok:
             reason = db_error
+        elif not data_ok:
+            reason = data_error
         elif drift["registry_drift_detected"]:
             reason = drift["registry_drift_warning"]
 

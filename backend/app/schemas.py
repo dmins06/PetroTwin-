@@ -148,6 +148,13 @@ class ForecastResponse(BaseModel):
     forecasts: list[ProductForecastItem]
 
 
+class LiveResponse(BaseModel):
+    alive: bool = True
+    status: Literal["alive"] = "alive"
+    service: str
+    checked_at_utc: str
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     service: str
@@ -159,6 +166,8 @@ class HealthResponse(BaseModel):
     backup_model_version: str | None = None
     dataset_run_id: str | None = None
     any_data_stale: bool
+    freshness_error: str | None = None
+    dependencies: dict[str, str] = Field(default_factory=dict)
     rollback_active: bool = False
     registry_drift_detected: bool = False
     registry_active_package_id: str | None = None

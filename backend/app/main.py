@@ -28,6 +28,7 @@ from backend.app.schemas import (
     ForecastRequest,
     ForecastResponse,
     HealthResponse,
+    LiveResponse,
     ReadyResponse,
     ReconcileRequest,
     ReconciliationHistoryResponse,
@@ -142,6 +143,20 @@ def create_app(service: PetroTwinForecastService | None = None) -> FastAPI:
                 }
             },
         )
+
+    @app.get("/live", response_model=LiveResponse, tags=["System"])
+    def live(request: Request) -> dict[str, Any]:
+        svc: PetroTwinForecastService | None = getattr(request.app.state, "service", None)
+        if svc is not None:
+            return svc.get_liveness()
+        from datetime import UTC, datetime
+
+        return {
+            "alive": True,
+            "status": "alive",
+            "service": "petrotwin-api",
+            "checked_at_utc": datetime.now(UTC).isoformat(),
+        }
 
     @app.get("/health", response_model=HealthResponse, tags=["System"])
     def health(request: Request) -> dict[str, Any]:
