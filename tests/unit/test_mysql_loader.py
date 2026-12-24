@@ -452,7 +452,7 @@ def _setup_disk_repo(tmp_path: Path, include_fx: bool = True, include_brent: boo
     # 1. Manual annotations
     annot_path = manual_dir / "stabilization_fund_annotations.csv"
     annot_header = ["product_id", "source_record_date", "amount", "unit", "source_url"]
-    annot_rows = [["gasoline_ron95_iii", "2026-11-05", "0", "VND/liter", "https://moit.gov.vn/notice1"]]
+    annot_rows = [["gasoline_e10_ron95_iii", "2026-11-05", "0", "VND/liter", "https://moit.gov.vn/notice1"]]
     with annot_path.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(annot_header)
@@ -484,9 +484,16 @@ def _setup_disk_repo(tmp_path: Path, include_fx: bool = True, include_brent: boo
         "price_display", "price_change_vnd", "price_change_display", "unit",
         "includes_vat_and_environmental_tax", "source_url", "extracted_at_utc"
     ]
+    target_fixture_rows = [
+        ("gasoline_e10_ron95_iii", "Xăng E10 RON 95-III", "19840", "19.840 đ"),
+        ("gasoline_e5_ron92_ii", "Xăng E5 RON 92-II", "19390", "19.390 đ"),
+        ("diesel_0001s_v", "Dầu DO 0,001S-V", "28620", "28.620 đ"),
+        ("diesel_005s_ii", "Dầu DO 0,05S-II", "26820", "26.820 đ"),
+    ]
     fuel_rows = [
-        ["2026-11-05", "2026-11-05", "15:00", "Xăng RON 95-III", "21000", "21.000 đ", "0",
+        ["2026-11-05", "2026-11-05", "15:00", prod_name, price, disp, "0",
          "", "Đồng/lít thực tế", "true", "https://comeco.vn/", "2026-11-05T08:00:00Z"]
+        for _pid, prod_name, price, disp in target_fixture_rows
     ]
     with fuel_path.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -524,12 +531,13 @@ def _setup_disk_repo(tmp_path: Path, include_fx: bool = True, include_brent: boo
             "stabilization_fund_subsidy_unit", "stabilization_fund_source_url", "source_id",
             "snapshot_id", "source_url", "retrieved_at_utc", "schema_version"
         ])
-        w.writerow([
-            "gasoline_ron95_iii", "Xăng RON 95-III", "2026-11-05", "2026-11-05T15:00:00+07:00",
-            "false", "21000", "VND/liter", "0", "0", "true", "0", "VND/liter",
-            "https://moit.gov.vn/notice1", "comeco", fuel_hash, "https://comeco.vn/",
-            "2026-11-05T08:00:00Z", "petrotwin-data-v3"
-        ])
+        for pid, prod_name, price, _disp in target_fixture_rows:
+            w.writerow([
+                pid, prod_name, "2026-11-05", "2026-11-05T15:00:00+07:00",
+                "false", price, "VND/liter", "0", "0", "true", "0", "VND/liter",
+                "https://moit.gov.vn/notice1", "comeco", fuel_hash, "https://comeco.vn/",
+                "2026-11-05T08:00:00Z", "petrotwin-data-v3"
+            ])
 
     market_out = run_dir / "market_observation.csv"
     with market_out.open("w", newline="", encoding="utf-8") as f:
@@ -565,14 +573,15 @@ def _setup_disk_repo(tmp_path: Path, include_fx: bool = True, include_brent: boo
             "fx_observation_date", "usd_vnd_rate", "fx_age_days", "usd_vnd_rate_unit",
             "schema_version"
         ])
-        w.writerow([
-            "gasoline_ron95_iii", "Xăng RON 95-III", "2026-11-05", "2026-11-05T15:00:00+07:00",
-            "21000", "0", "0", "0", "VND/liter", "https://moit.gov.vn/notice1", "VND/liter",
-            "comeco", fuel_hash, "eia_fred", brent_hash, "2026-11-01", "100.5", "4", "USD/bbl",
-            "algolab_sbv_central_rate", (fx_hash if include_fx else ""),
-            ("2026-11-01" if include_fx else ""), ("25627" if include_fx else ""),
-            ("4" if include_fx else ""), "VND/USD", "petrotwin-data-v3"
-        ])
+        for pid, prod_name, price, _disp in target_fixture_rows:
+            w.writerow([
+                pid, prod_name, "2026-11-05", "2026-11-05T15:00:00+07:00",
+                price, "0", "0", "0", "VND/liter", "https://moit.gov.vn/notice1", "VND/liter",
+                "comeco", fuel_hash, "eia_fred", brent_hash, "2026-11-01", "100.5", "4", "USD/bbl",
+                "algolab_sbv_central_rate", (fx_hash if include_fx else ""),
+                ("2026-11-01" if include_fx else ""), ("25627" if include_fx else ""),
+                ("4" if include_fx else ""), "VND/USD", "petrotwin-data-v3"
+            ])
 
     quar_out = run_dir / "quarantine.csv"
     with quar_out.open("w", newline="", encoding="utf-8") as f:
@@ -580,9 +589,9 @@ def _setup_disk_repo(tmp_path: Path, include_fx: bool = True, include_brent: boo
         w.writerow(["source_file", "source_row_number", "reason_code", "raw_row_json"])
 
     outputs_map = {
-        "fuel_price_observation.csv": {"rows": 1, "sha256": _file_sha256(fuel_out)},
+        "fuel_price_observation.csv": {"rows": len(target_fixture_rows), "sha256": _file_sha256(fuel_out)},
         "market_observation.csv": {"rows": (2 if include_fx and include_brent else 1 if (include_fx or include_brent) else 0), "sha256": _file_sha256(market_out)},
-        "fuel_market_panel.csv": {"rows": 1, "sha256": _file_sha256(panel_out)},
+        "fuel_market_panel.csv": {"rows": len(target_fixture_rows), "sha256": _file_sha256(panel_out)},
         "quarantine.csv": {"rows": 0, "sha256": _file_sha256(quar_out)},
     }
 
@@ -599,7 +608,7 @@ def _setup_disk_repo(tmp_path: Path, include_fx: bool = True, include_brent: boo
             "snapshot_id": fuel_hash, "source_id": "comeco", "source_url": "https://comeco.vn/",
             "publisher_or_attribution": "COMECO", "license_reuse_terms": "terms",
             "retrieved_at_utc": "2026-11-05T08:00:00Z", "raw_filename": "data_price_petro.csv",
-            "sha256": fuel_hash, "row_count": 1, "schema_fingerprint_sha256": fuel_fp,
+            "sha256": fuel_hash, "row_count": len(target_fixture_rows), "schema_fingerprint_sha256": fuel_fp,
         })
     if include_fx:
         sources_list.append({
@@ -645,14 +654,37 @@ def _setup_disk_repo(tmp_path: Path, include_fx: bool = True, include_brent: boo
     return tmp_path
 
 
-def test_prepare_bundle_accepts_valid_optional_fx_missing(tmp_path):
+def test_prepare_bundle_rejects_missing_fx_source(tmp_path):
+    """Regression test for 2026-12-24 incident: datasets missing USD/VND must NEVER publish."""
     repo = _setup_disk_repo(tmp_path, include_fx=False)
-    bundle = prepare_bundle(repo)
-    assert bundle["manifest"]["run_id"] == "test_run_1"
-    assert "algolab_sbv_central_rate" not in bundle["sources"]
-    assert "eia_fred" in bundle["sources"]
-    assert "comeco" in bundle["sources"]
-    assert bundle["quality"]["publication_status"] == "validated_with_optional_source_missing"
+    with pytest.raises(LoadError, match="missing required FX source 'algolab_sbv_central_rate'"):
+        prepare_bundle(repo)
+
+
+def test_validate_bundle_rejects_missing_observed_fx_rows(valid_bundle):
+    """Data Quality Gate: manifest entry alone is insufficient if observed USD/VND rows are missing."""
+    valid_bundle["outputs"]["market_observation.csv"] = [
+        r for r in valid_bundle["outputs"]["market_observation.csv"]
+        if r["series_id"] != "usd_vnd_sbv_reference"
+    ]
+    valid_bundle["quality"]["outputs"]["market_observation.csv"]["rows"] = len(
+        valid_bundle["outputs"]["market_observation.csv"]
+    )
+    with pytest.raises(LoadError, match="missing observed required series.*usd_vnd_sbv_reference"):
+        validate_bundle(valid_bundle)
+
+
+def test_validate_bundle_rejects_missing_target_product(valid_bundle):
+    """Data Quality Gate: all 4 target retail fuel products must be present before publish."""
+    valid_bundle["outputs"]["fuel_price_observation.csv"] = [
+        r for r in valid_bundle["outputs"]["fuel_price_observation.csv"]
+        if r["product_id"] != "diesel_005s_ii"
+    ]
+    valid_bundle["quality"]["outputs"]["fuel_price_observation.csv"]["rows"] = len(
+        valid_bundle["outputs"]["fuel_price_observation.csv"]
+    )
+    with pytest.raises(LoadError, match="missing required target products.*diesel_005s_ii"):
+        validate_bundle(valid_bundle)
 
 
 def test_prepare_bundle_rejects_missing_required_brent_provenance(tmp_path):
@@ -855,12 +887,16 @@ def test_mixed_source_bundle_with_source_specific_snapshots_passes_validation(va
     pvoil_panel_row["fx_age_days"] = ""
     mixed_bundle["outputs"]["fuel_market_panel.csv"].append(pvoil_panel_row)
 
-    mixed_bundle["quality"]["outputs"]["fuel_price_observation.csv"]["rows"] = 2
-    mixed_bundle["quality"]["outputs"]["fuel_market_panel.csv"]["rows"] = 2
+    mixed_bundle["quality"]["outputs"]["fuel_price_observation.csv"]["rows"] = len(
+        mixed_bundle["outputs"]["fuel_price_observation.csv"]
+    )
+    mixed_bundle["quality"]["outputs"]["fuel_market_panel.csv"]["rows"] = len(
+        mixed_bundle["outputs"]["fuel_market_panel.csv"]
+    )
 
     validate_bundle(mixed_bundle)
     assert mixed_bundle["outputs"]["fuel_market_panel.csv"][0]["target_snapshot_id"] == comeco_snap
-    assert mixed_bundle["outputs"]["fuel_market_panel.csv"][1]["target_snapshot_id"] == pvoil_snap
+    assert mixed_bundle["outputs"]["fuel_market_panel.csv"][-1]["target_snapshot_id"] == pvoil_snap
 
 
 def test_mysql_loader_accepts_and_publishes_multiple_source_observations_for_single_event(valid_bundle, monkeypatch):
@@ -890,23 +926,26 @@ def test_mysql_loader_accepts_and_publishes_multiple_source_observations_for_sin
     pvoil_fuel_row["source_url"] = "https://pvoil.com.vn/tin-gia-xang-dau"
     bundle["outputs"]["fuel_price_observation.csv"].append(pvoil_fuel_row)
 
-    # fuel_price_observation.csv now has 2 rows, while fuel_market_panel.csv has 1 row!
-    assert len(bundle["outputs"]["fuel_price_observation.csv"]) == 2
-    assert len(bundle["outputs"]["fuel_market_panel.csv"]) == 1
-    bundle["quality"]["outputs"]["fuel_price_observation.csv"]["rows"] = 2
-    bundle["manifest"]["outputs"]["fuel_price_observation.csv"]["rows"] = 2
+    # fuel_price_observation.csv now has 1 extra row compared to fuel_market_panel.csv!
+    assert len(bundle["outputs"]["fuel_price_observation.csv"]) == len(bundle["outputs"]["fuel_market_panel.csv"]) + 1
+    bundle["quality"]["outputs"]["fuel_price_observation.csv"]["rows"] = len(
+        bundle["outputs"]["fuel_price_observation.csv"]
+    )
+    bundle["manifest"]["outputs"]["fuel_price_observation.csv"]["rows"] = len(
+        bundle["outputs"]["fuel_price_observation.csv"]
+    )
 
     # 1. Offline validation passes
     validate_bundle(bundle)
 
-    # 2. Transactional publish inserts 2 fuel_price_observation rows and 1 fuel_market_panel row
+    # 2. Transactional publish inserts all fuel_price_observation rows (4 + 1 duplicate-event PVOIL) and 4 panel rows
     db = MockDB()
     queue_new_run(db, bundle)
     monkeypatch.setattr(pymysql, "connect", lambda **kwargs: MockConnection(db))
 
     msg = publish(bundle)
-    assert "fuel=2" in msg
-    assert "panel=1" in msg
+    assert "fuel=5" in msg
+    assert "panel=4" in msg
     assert db.commit_called == 1
 
 

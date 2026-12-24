@@ -1291,7 +1291,10 @@ def run_pipeline(
             fuel, annotation_path, quarantined_keys=quarantined_fuel_keys
         )
 
-        market_input = brent + ([] if fx_is_stale else fx)
+        # Preserve valid historical FX observations (Last Known Good) even when stale,
+        # retaining their original observation_date/snapshot_id and explicit stale warnings.
+        # Never silently drop the entire USD/VND series from published datasets.
+        market_input = brent + fx
         market_rows, market_duplicates = _dedupe_or_fail(
             market_input,
             ("series_id", "observation_date", "source_id", "snapshot_id"),
