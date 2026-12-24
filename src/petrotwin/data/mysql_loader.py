@@ -49,6 +49,18 @@ KNOWN_SERIES: frozenset[str] = frozenset({
     "usd_vnd_sbv_reference",
 })
 
+REQUIRED_MARKET_SERIES: frozenset[str] = frozenset({
+    "brent_dated_usd_bbl",
+    "usd_vnd_sbv_reference",
+})
+
+REQUIRED_TARGET_PRODUCTS: frozenset[str] = frozenset({
+    "gasoline_e10_ron95_iii",
+    "gasoline_e5_ron92_ii",
+    "diesel_0001s_v",
+    "diesel_005s_ii",
+})
+
 _DOMESTIC_FUEL_SOURCES: frozenset[str] = frozenset({
     "comeco",
     "pvoil",
@@ -226,6 +238,8 @@ def prepare_bundle(repo: Path | None = None) -> dict[str, Any]:
         raise LoadError("missing required domestic fuel source ('comeco' or 'pvoil') in manifest")
     if "eia_fred" not in source_by_id:
         raise LoadError("missing required Brent source 'eia_fred' in manifest")
+    if "algolab_sbv_central_rate" not in source_by_id:
+        raise LoadError("missing required FX source 'algolab_sbv_central_rate' in manifest")
 
     annotation_path = root / "data/manual/stabilization_fund_annotations.csv"
     annotation_header, annotations = _csv_rows(annotation_path)
@@ -247,7 +261,11 @@ def prepare_bundle(repo: Path | None = None) -> dict[str, Any]:
     return bundle
 
 
-def validate_bundle(bundle: dict[str, Any]) -> None:
+def validate_bundle(
+    bundle: dict[str, Any],
+    *,
+    require_target_products: bool = True,
+) -> None:
     """Validate cross-dataset integrity, provenance, reference seeds, and constraints."""
     manifest = bundle.get("manifest") or {}
     quality = bundle.get("quality") or {}
@@ -260,6 +278,8 @@ def validate_bundle(bundle: dict[str, Any]) -> None:
         raise LoadError("missing required domestic fuel source ('comeco' or 'pvoil') in manifest")
     if "eia_fred" not in sources:
         raise LoadError("missing required Brent source 'eia_fred' in manifest")
+    if "algolab_sbv_central_rate" not in sources:
+        raise LoadError("missing required FX source 'algolab_sbv_central_rate' in manifest")
 
     expected_counts = quality.get("outputs", {})
     for filename, rows in outputs.items():
@@ -315,6 +335,26 @@ def validate_bundle(bundle: dict[str, Any]) -> None:
             raise LoadError(f"market row {index}: observed value is blank")
         _decimal(row.get("value"))
         _decimal(row.get("source_value"))
+
+    # Data Quality Gate: require observed Brent and USD/VND series and all 4 target fuel products
+    observed_series = {
+        (row.get("series_id") or "").strip()
+        for row in market
+        if row.get("observation_status") == "observed" and (row.get("value") or "").strip()
+    }
+    missing_series = sorted(REQUIRED_MARKET_SERIES - observed_series)
+    if missing_series:
+        raise LoadError(
+            f"data quality gate failed: market_observation is missing observed required series: {missing_series}"
+        )
+
+    if require_target_products:
+        observed_products = {(row.get("product_id") or "").strip() for row in fuel}
+        missing_products = sorted(REQUIRED_TARGET_PRODUCTS - observed_products)
+        if missing_products:
+            raise LoadError(
+                f"data quality gate failed: fuel_price_observation is missing required target products: {missing_products}"
+            )
 
     for index, row in enumerate(panel, start=2):
         pid = _nonempty(row.get("product_id"), "product_id", index)
