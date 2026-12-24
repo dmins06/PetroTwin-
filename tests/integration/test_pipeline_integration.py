@@ -368,25 +368,25 @@ def test_fx_stale_optional_is_excluded_from_market_and_panel(tmp_path):
     assert quality["source_checks"]["usd_vnd"]["age_days"] == 17
     assert quality["source_checks"]["usd_vnd"]["max_age_days"] == 7
 
-    # Market rows must ONLY contain Brent (1 row), not stale FX
-    assert quality["integrated"]["market_observation_rows"] == 1
-    assert "usd_vnd_sbv_reference" not in quality["integrated"]["market_coverage_by_series"]
+    # Last Known Good: stale FX rows are preserved with original observation_date & stale warning
+    assert quality["integrated"]["market_observation_rows"] == 2
+    assert "usd_vnd_sbv_reference" in quality["integrated"]["market_coverage_by_series"]
 
-    # Verify artifacts on disk
+    # Verify artifacts on disk retain historical FX provenance
     run_id = quality["run_id"]
     run_dir = processed_dir / "runs" / run_id
     market_text = (run_dir / "market_observation.csv").read_text(encoding="utf-8")
-    assert "usd_vnd_sbv_reference" not in market_text
+    assert "usd_vnd_sbv_reference" in market_text
 
-    # Verify panel does NOT integrate stale FX features
+    # Verify panel preserves Last Known Good FX features with exact age (2026-11-05 - 2026-10-20 = 16 days)
     with (run_dir / "fuel_market_panel.csv").open("r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         panel_rows = list(reader)
         assert len(panel_rows) == 1
-        assert panel_rows[0]["fx_observation_date"] == ""
-        assert panel_rows[0]["usd_vnd_rate"] == ""
-        assert panel_rows[0]["fx_age_days"] == ""
-        assert panel_rows[0]["fx_snapshot_id"] == ""
+        assert panel_rows[0]["fx_observation_date"] == "2026-10-20"
+        assert panel_rows[0]["usd_vnd_rate"] == "25627"
+        assert panel_rows[0]["fx_age_days"] == "16"
+        assert panel_rows[0]["fx_snapshot_id"] != ""
         # Brent is still present and integrated
         assert panel_rows[0]["brent_usd_per_barrel"] == "100.5"
         assert panel_rows[0]["brent_observation_date"] == "2026-11-01"
@@ -707,17 +707,24 @@ def test_pvoil_historical_only_pipeline_and_loader_validation(tmp_path):
     coll_cfg = tmp_path / "collectors.yaml"
     coll_cfg.write_text("fx:\n  optional: true\n", encoding="utf-8")
 
-    # Copy Brent
+    # Copy Brent and write valid FX
     (raw_dir / pipeline.BRENT_FILE).write_bytes((tmp_path / "env" / "raw" / pipeline.BRENT_FILE).read_bytes())
+    _write_fx_csv(raw_dir, "2026-11-04")
 
-    # Write PVOIL historical file (data_price_petro.csv)
+    # Write PVOIL historical file (data_price_petro.csv) with all 4 target products
     with (raw_dir / pipeline.FUEL_FILE).open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(pipeline.EXPECTED_HEADERS[pipeline.FUEL_FILE])
-        w.writerow([
-            "2026-11-05", "2026-11-05", "15:00", "Xăng RON 95-III", "21000", "21.000 đ",
-            "0", "0", "Đồng/lít thực tế", "true", "https://pvoil.com.vn/tin-gia-xang-dau", "2026-11-05T08:00:00Z"
-        ])
+        for prod_name, price, disp in (
+            ("Xăng E10 RON 95-III", "19840", "19.840 đ"),
+            ("Xăng E5 RON 92-II", "19390", "19.390 đ"),
+            ("Dầu DO 0,001S-V", "28620", "28.620 đ"),
+            ("Dầu DO 0,05S-II", "26820", "26.820 đ"),
+        ):
+            w.writerow([
+                "2026-11-05", "2026-11-05", "15:00", prod_name, price, disp,
+                "0", "0", "Đồng/lít thực tế", "true", "https://pvoil.com.vn/tin-gia-xang-dau", "2026-11-05T08:00:00Z"
+            ])
 
     # Manual annotations header only
     with (manual_dir / "stabilization_fund_annotations.csv").open("w", newline="", encoding="utf-8") as f:
@@ -753,14 +760,21 @@ def test_comeco_only_pipeline_and_loader_validation(tmp_path):
     coll_cfg.write_text("fx:\n  optional: true\n", encoding="utf-8")
 
     (raw_dir / pipeline.BRENT_FILE).write_bytes((tmp_path / "env" / "raw" / pipeline.BRENT_FILE).read_bytes())
+    _write_fx_csv(raw_dir, "2026-11-11")
 
     with (raw_dir / pipeline.COMECO_FUEL_FILE).open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(pipeline.EXPECTED_HEADERS[pipeline.COMECO_FUEL_FILE])
-        w.writerow([
-            "2026-11-12", "2026-11-12", "15:00", "Xăng E10 RON 95-III", "19840", "19.840 đ",
-            "-160", "-160", "Đồng/lít thực tế", "true", "https://comeco.vn/", "2026-11-12T08:00:00Z"
-        ])
+        for prod_name, price, disp in (
+            ("Xăng E10 RON 95-III", "19840", "19.840 đ"),
+            ("Xăng E5 RON 92-II", "19390", "19.390 đ"),
+            ("Dầu DO 0,001S-V", "28620", "28.620 đ"),
+            ("Dầu DO 0,05S-II", "26820", "26.820 đ"),
+        ):
+            w.writerow([
+                "2026-11-12", "2026-11-12", "15:00", prod_name, price, disp,
+                "-160", "-160", "Đồng/lít thực tế", "true", "https://comeco.vn/", "2026-11-12T08:00:00Z"
+            ])
 
     with (manual_dir / "stabilization_fund_annotations.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -797,6 +811,7 @@ def test_mixed_source_pipeline_with_distinct_snapshots_and_loader_validation(tmp
     coll_cfg.write_text("fx:\n  optional: true\n", encoding="utf-8")
 
     (raw_dir / pipeline.BRENT_FILE).write_bytes((tmp_path / "env" / "raw" / pipeline.BRENT_FILE).read_bytes())
+    _write_fx_csv(raw_dir, "2026-11-11")
 
     pvoil_path = raw_dir / pipeline.FUEL_FILE
     with pvoil_path.open("w", newline="", encoding="utf-8") as f:
@@ -832,11 +847,16 @@ def test_mixed_source_pipeline_with_distinct_snapshots_and_loader_validation(tmp
             "2026-11-05", "2026-11-05", "15:00", "Dầu DO 0,05S-II", "19500", "19.500 đ",
             "0", "0", "Đồng/lít thực tế", "true", "https://comeco.vn/", "2026-11-05T08:00:00Z"
         ])
-        # 4. New COMECO-only event (2026-11-12)
-        w.writerow([
-            "2026-11-12", "2026-11-12", "15:00", "Xăng E10 RON 95-III", "19840", "19.840 đ",
-            "-160", "-160", "Đồng/lít thực tế", "true", "https://comeco.vn/", "2026-11-12T08:00:00Z"
-        ])
+        # 4. New COMECO-only events (2026-11-12) covering remaining target products
+        for prod_name, price, disp in (
+            ("Xăng E10 RON 95-III", "19840", "19.840 đ"),
+            ("Dầu DO 0,001S-V", "28620", "28.620 đ"),
+            ("Dầu DO 0,05S-II", "26820", "26.820 đ"),
+        ):
+            w.writerow([
+                "2026-11-12", "2026-11-12", "15:00", prod_name, price, disp,
+                "-160", "-160", "Đồng/lít thực tế", "true", "https://comeco.vn/", "2026-11-12T08:00:00Z"
+            ])
 
     with (manual_dir / "stabilization_fund_annotations.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -861,13 +881,13 @@ def test_mixed_source_pipeline_with_distinct_snapshots_and_loader_validation(tmp
     fuel_list = bundle["outputs"]["fuel_price_observation.csv"]
     panel_list = bundle["outputs"]["fuel_market_panel.csv"]
 
-    # 4 source observations retained in fuel_price_observation.csv:
+    # 6 source observations retained in fuel_price_observation.csv:
     # - 1 historical PVOIL (2026-10-22)
     # - 2 cross-source identical observations (2026-11-05 PVOIL + 2026-11-05 COMECO)
-    # - 1 new COMECO (2026-11-12)
-    assert len(fuel_list) == 4
-    # 3 unique training events in fuel_market_panel.csv
-    assert len(panel_list) == 3
+    # - 3 new COMECO (2026-11-12)
+    assert len(fuel_list) == 6
+    # 5 unique training events in fuel_market_panel.csv
+    assert len(panel_list) == 5
 
     fuel_by_key = {
         (r["product_id"], r["source_record_date"], r["source_id"]): r

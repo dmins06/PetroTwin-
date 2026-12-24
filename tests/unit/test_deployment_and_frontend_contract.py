@@ -94,3 +94,159 @@ def test_backend_request_id_cors_and_safe_500_without_traceback(monkeypatch) -> 
         assert body["error"]["code"] == "INTERNAL_SERVER_ERROR"
         assert "sensitive internal detail" not in resp.text
         assert "Traceback" not in resp.text
+
+
+def _make_stub_service(
+    *,
+    loaded: bool = True,
+    using_tidb: bool = True,
+    ping_exc: Exception | None = None,
+    freshness_result: dict | None = None,
+    freshness_exc: Exception | None = None,
+    market_exc: Exception | None = None,
+):
+    from types import SimpleNamespace
+    from backend.app.service import PetroTwinForecastService
+
+    svc = PetroTwinForecastService.__new__(PetroTwinForecastService)
+    svc.package = (
+        SimpleNamespace(
+            package_id="petrotwin-m4-v1",
+            package_version="1.0.0",
+            manifest={
+                "models": {
+                    "primary": {"model_version": "sarimax-v1"},
+                    "backup": {"model_version": "xgb-v1"},
+                },
+                "dataset": {"dataset_run_id": "d9e38dd3480ce075d21b"},
+            },
+        )
+        if loaded
+        else None
+    )
+    svc.inference = object() if loaded else None
+    svc._load_error = None if loaded else "Model package not loaded."
+    svc._rollback_info = None
+    svc.store = MagicMock()
+    if ping_exc is not None:
+        svc.store.ping.side_effect = ping_exc
+    else:
+        svc.store.ping.return_value = True
+    svc.store.get_active_model_registry_entry.return_value = None
+    svc._using_tidb = lambda: using_tidb
+
+    if freshness_exc is not None:
+        svc.get_freshness = MagicMock(side_effect=freshness_exc)
+    else:
+        svc.get_freshness = MagicMock(
+            return_value=freshness_result or {"any_stale": False, "sources": {}}
+        )
+
+    if market_exc is not None:
+        svc._fetch_tidb_latest_market_observations = MagicMock(side_effect=market_exc)
+    else:
+        svc._fetch_tidb_latest_market_observations = MagicMock(
+            return_value={
+                "brent_dated_usd_bbl": {"observation_date": "2026-12-22", "value": 93.05},
+                "usd_vnd_sbv_reference": {"observation_date": "2026-12-23", "value": 25719.0},
+            }
+        )
+    return svc
+
+
+def test_live_health_ready_when_tidb_disconnected() -> None:
+    svc = _make_stub_service(
+        loaded=True,
+        using_tidb=True,
+        ping_exc=RuntimeError("TiDB connection lost"),
+        freshness_exc=RuntimeError("TiDB connection lost"),
+    )
+    app = create_app(service=svc)
+    with TestClient(app) as client:
+        live = client.get("/live")
+        assert live.status_code == 200
+        assert live.json()["alive"] is True
+
+        health = client.get("/health")
+        assert health.status_code == 200
+        h_body = health.json()
+        assert h_body["status"] == "degraded"
+        assert h_body["dependencies"]["database"] == "unavailable"
+        assert h_body["dependencies"]["data_freshness"] == "degraded"
+        assert "TiDB connection lost" in (h_body["freshness_error"] or "")
+
+        ready = client.get("/ready")
+        assert ready.status_code == 503
+        assert ready.json()["ready"] is False
+        assert "database unavailable" in (ready.json()["reason"] or "").lower()
+
+
+def test_live_health_ready_when_usd_vnd_missing_in_tidb() -> None:
+    """Regression for 2026-12-24: missing USD/VND must NOT crash /health with 503,
+    but /ready MUST return 503 to prevent false readiness."""
+    missing_err = RuntimeError(
+        "TiDB view v_current_market_observation is missing required Brent or USD/VND observations."
+    )
+    svc = _make_stub_service(
+        loaded=True,
+        using_tidb=True,
+        freshness_exc=missing_err,
+        market_exc=missing_err,
+    )
+    app = create_app(service=svc)
+    with TestClient(app) as client:
+        assert client.get("/live").status_code == 200
+
+        health = client.get("/health")
+        assert health.status_code == 200
+        h_body = health.json()
+        assert h_body["status"] == "degraded"
+        assert h_body["dependencies"]["database"] == "ok"
+        assert h_body["dependencies"]["data_freshness"] == "degraded"
+        assert "USD/VND" in (h_body["freshness_error"] or "")
+
+        ready = client.get("/ready")
+        assert ready.status_code == 503
+        assert ready.json()["ready"] is False
+        assert "USD/VND" in (ready.json()["reason"] or "")
+
+
+def test_live_health_ready_when_data_is_stale() -> None:
+    svc = _make_stub_service(
+        loaded=True,
+        using_tidb=True,
+        freshness_result={"any_stale": True, "sources": {}},
+    )
+    app = create_app(service=svc)
+    with TestClient(app) as client:
+        assert client.get("/live").status_code == 200
+
+        health = client.get("/health")
+        assert health.status_code == 200
+        h_body = health.json()
+        assert h_body["status"] == "ok"
+        assert h_body["any_data_stale"] is True
+        assert h_body["dependencies"]["data_freshness"] == "stale"
+
+        ready = client.get("/ready")
+        assert ready.status_code == 200
+        assert ready.json()["ready"] is True
+
+
+def test_live_health_ready_when_model_not_loaded() -> None:
+    svc = _make_stub_service(loaded=False, using_tidb=True)
+    app = create_app(service=svc)
+    with TestClient(app) as client:
+        assert client.get("/live").status_code == 200
+
+        health = client.get("/health")
+        assert health.status_code == 200
+        h_body = health.json()
+        assert h_body["status"] == "degraded"
+        assert h_body["package_loaded"] is False
+        assert h_body["dependencies"]["model_package"] == "unavailable"
+
+        ready = client.get("/ready")
+        assert ready.status_code == 503
+        assert ready.json()["ready"] is False
+        assert ready.json()["package_loaded"] is False

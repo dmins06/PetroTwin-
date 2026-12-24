@@ -109,6 +109,24 @@ def test_parse_valid_comeco_html():
     }
 
 
+def test_parse_comeco_html_with_split_heading_and_renamed_header():
+    """Parser must handle split inline tags and fallback to 'Giá điều chỉnh từ ...' banner."""
+    base_html = valid_comeco_html("12/11/2026", "15:00")
+    split_html = base_html.replace(
+        '<h2 class="section-title">Giá bán lẻ xăng dầu</h2>',
+        '<h2 class="section-title"><span>Giá bán lẻ</span> <span>xăng dầu</span></h2>',
+    )
+    eff_date, eff_time, records = comeco._parse_comeco_html(split_html)
+    assert (eff_date, eff_time, len(records)) == (date(2026, 11, 12), "15:00", 4)
+
+    renamed_html = base_html.replace(
+        '<h2 class="section-title">Giá bán lẻ xăng dầu</h2>',
+        '<h2 class="section-title">Bảng giá niêm yết</h2>',
+    )
+    eff_date2, eff_time2, records2 = comeco._parse_comeco_html(renamed_html)
+    assert (eff_date2, eff_time2, len(records2)) == (date(2026, 11, 12), "15:00", 4)
+
+
 def test_muc_5_is_strictly_excluded_and_never_mapped_to_muc_3():
     """Verify that Xăng E10 RON 95 Mức 5 is ignored and never aliased to Mức 3."""
     html = valid_comeco_html(price_overrides={

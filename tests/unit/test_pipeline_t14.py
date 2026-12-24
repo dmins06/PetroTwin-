@@ -275,7 +275,8 @@ def test_fx_stale_optional_records_metadata_and_continues(tmp_path):
     assert fx_check["max_age_days"] == 5
     assert quality["publication_status"] == "validated_with_optional_source_stale"
     assert quality["optional_sources_stale"] == [pipeline.FX_FILE]
-    assert quality["integrated"]["market_observation_rows"] == 1
+    # Last Known Good: stale FX rows are preserved with original provenance and stale warning
+    assert quality["integrated"]["market_observation_rows"] == 2
 
 
 def test_fx_stale_required_raises_clear_error(tmp_path):

@@ -151,6 +151,70 @@ def test_duplicate_observation_date_is_not_written(monkeypatch, tmp_path):
     assert csv_path.read_text(encoding="utf-8") == before
 
 
+def test_algolab_jsonld_with_dot_thousands_separator_is_parsed(monkeypatch):
+    """Regression test for 2026-12-24 incident: Algolab displays '25.719' with dot separator."""
+    monkeypatch.setattr(fx, "date", type("FrozenDate", (date,), {
+        "today": classmethod(lambda cls: date(2026, 12, 24))
+    }))
+    html = """
+    <html>
+      <head>
+        <script type="application/ld+json">{
+          "@context": "https://schema.org",
+          "@type": "Dataset",
+          "name": "Tỷ giá USD: Tỷ giá SBV trung tâm (Việt Nam)",
+          "description": "Tỷ giá USD: Tỷ giá SBV trung tâm — số liệu theo ngày của Việt Nam, đơn vị VND. Mới nhất 25.719 VND (23/12/2026). Nguồn: GSO / SBV.",
+          "dateModified": "2026-12-23",
+          "variableMeasured": {
+            "@type": "PropertyValue",
+            "name": "Tỷ giá USD: Tỷ giá SBV trung tâm",
+            "unitText": "VND"
+          },
+          "isBasedOn": {"@type": "CreativeWork", "name": "GSO / SBV"}
+        }</script>
+      </head>
+      <body>
+        <h1>Tỷ giá USD: Tỷ giá SBV trung tâm</h1>
+        <div>25.719 -3 -0,01% 23/12/2026</div>
+      </body>
+    </html>
+    """
+    rate, obs_date = fx._parse_algolab_html(html)
+    assert (rate, obs_date) == (25719, date(2026, 12, 23))
+
+
+def test_algolab_jsonld_mismatch_with_visible_page_still_fails_closed(monkeypatch):
+    """Consistency check must remain strict: mismatched visible rate must be rejected."""
+    monkeypatch.setattr(fx, "date", type("FrozenDate", (date,), {
+        "today": classmethod(lambda cls: date(2026, 12, 24))
+    }))
+    html = """
+    <html>
+      <head>
+        <script type="application/ld+json">{
+          "@context": "https://schema.org",
+          "@type": "Dataset",
+          "name": "Tỷ giá USD: Tỷ giá SBV trung tâm (Việt Nam)",
+          "description": "Tỷ giá USD: Tỷ giá SBV trung tâm — Mới nhất 25.719 VND (23/12/2026). Nguồn: GSO / SBV.",
+          "dateModified": "2026-12-23",
+          "variableMeasured": {
+            "@type": "PropertyValue",
+            "name": "Tỷ giá USD: Tỷ giá SBV trung tâm",
+            "unitText": "VND"
+          },
+          "isBasedOn": {"@type": "CreativeWork", "name": "GSO / SBV"}
+        }</script>
+      </head>
+      <body>
+        <h1>Tỷ giá USD: Tỷ giá SBV trung tâm</h1>
+        <div>25.999 -3 -0,01% 23/12/2026</div>
+      </body>
+    </html>
+    """
+    with pytest.raises(fx.FXSourceSchemaError, match="do not match the visible page"):
+        fx._parse_algolab_html(html)
+
+
 def test_failed_collection_does_not_modify_existing_history(monkeypatch, tmp_path):
     csv_path = tmp_path / "usd_vnd_rates.csv"
     original = "date,rate_vnd_per_usd\n2026-10-30,25630\n"
