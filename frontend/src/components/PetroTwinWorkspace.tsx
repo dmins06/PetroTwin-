@@ -109,10 +109,10 @@ export function PetroTwinWorkspace() {
   const [modelRole, setModelRole] = useState<"primary" | "backup">("primary");
   const [brentOverride, setBrentOverride] = useState<string>("");
   const [fxOverride, setFxOverride] = useState<string>("");
-  const [brentShock, setBrentShock] = useState<number>(0);
-  const [fxShock, setFxShock] = useState<number>(0);
+  const [isSimulatedResult, setIsSimulatedResult] = useState<boolean>(false);
   const [persistToLog, setPersistToLog] = useState<boolean>(false);
   const autoForecastedRef = useRef(false);
+  const isSimulatedResultRef = useRef(false);
 
   const t = UI_TEXT[locale];
   const numberLocale = locale === "en" ? "en-US" : "vi-VN";
@@ -218,6 +218,36 @@ export function PetroTwinWorkspace() {
     }
   }, []);
 
+  const baseBrent = productsData?.latest_market.brent_usd_per_barrel ?? null;
+  const baseFx = productsData?.latest_market.usd_vnd_rate ?? null;
+
+  const parsedBrentOverride = useMemo(() => {
+    const trimmed = brentOverride.trim();
+    if (!trimmed) return null;
+    const num = Number(trimmed);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  }, [brentOverride]);
+
+  const parsedFxOverride = useMemo(() => {
+    const trimmed = fxOverride.trim();
+    if (!trimmed) return null;
+    const num = Number(trimmed);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  }, [fxOverride]);
+
+  const effectiveBrent = parsedBrentOverride ?? baseBrent;
+  const effectiveFx = parsedFxOverride ?? baseFx;
+
+  const brentShock = useMemo(() => {
+    if (parsedBrentOverride === null || baseBrent === null) return 0;
+    return Math.max(-15, Math.min(15, Math.round(parsedBrentOverride - baseBrent)));
+  }, [parsedBrentOverride, baseBrent]);
+
+  const fxShock = useMemo(() => {
+    if (parsedFxOverride === null || baseFx === null) return 0;
+    return Math.max(-1000, Math.min(1000, Math.round((parsedFxOverride - baseFx) / 100) * 100));
+  }, [parsedFxOverride, baseFx]);
+
   const runLiveForecast = useCallback(async () => {
     setForecasting(true);
     setErrorMsg(null);
@@ -228,14 +258,15 @@ export function PetroTwinWorkspace() {
         persist_to_log: persistToLog,
         trigger_source: "nextjs_terminal_manual",
       };
-      const brentNum = brentOverride.trim() ? Number(brentOverride.trim()) : null;
-      const fxNum = fxOverride.trim() ? Number(fxOverride.trim()) : null;
-      if (brentNum !== null && Number.isFinite(brentNum) && brentNum > 0) {
+      const brentNum = parsedBrentOverride;
+      const fxNum = parsedFxOverride;
+      const usedOverride = brentNum !== null || fxNum !== null;
+      if (brentNum !== null) {
         payload.brent_usd_per_barrel = brentNum;
         payload.brent_observation_date =
           productsData?.latest_market.brent_observation_date ?? undefined;
       }
-      if (fxNum !== null && Number.isFinite(fxNum) && fxNum > 0) {
+      if (fxNum !== null) {
         payload.usd_vnd_rate = fxNum;
         payload.fx_observation_date =
           productsData?.latest_market.fx_observation_date ?? undefined;
@@ -243,6 +274,8 @@ export function PetroTwinWorkspace() {
       const res = await petroTwinApi.createForecast(payload);
       setForecastBatch(res);
       setSelectedLoggedRow(null);
+      setIsSimulatedResult(usedOverride);
+      isSimulatedResultRef.current = usedOverride;
       setLastUpdated(res.forecasted_at_utc);
       if (persistToLog) {
         await loadProductHistory(selectedProduct);
@@ -259,12 +292,44 @@ export function PetroTwinWorkspace() {
   }, [
     modelRole,
     persistToLog,
-    brentOverride,
-    fxOverride,
+    parsedBrentOverride,
+    parsedFxOverride,
     productsData,
     selectedProduct,
     loadProductHistory,
   ]);
+
+  const resetSimulation = useCallback(async () => {
+    setBrentOverride("");
+    setFxOverride("");
+    if (!isSimulatedResultRef.current) return;
+    setIsSimulatedResult(false);
+    isSimulatedResultRef.current = false;
+    try {
+      const latest = await petroTwinApi.getLatestForecasts(modelRole);
+      if (latest.available && latest.forecasts.length > 0) {
+        setForecastBatch({
+          batch_id: latest.batch_id ?? "",
+          forecasted_at_utc: latest.latest_forecasted_at_utc ?? latest.forecasted_at_utc ?? "",
+          timezone: latest.timezone ?? "Asia/Ho_Chi_Minh",
+          currency: latest.currency ?? "VND",
+          package_id: latest.package_id ?? health?.package_id ?? "petrotwin-m4-v1",
+          package_version: latest.package_version ?? health?.package_version ?? "1.0.0",
+          model_role: latest.model_role ?? modelRole,
+          model_version: latest.model_version ?? "",
+          dataset_run_id: latest.dataset_run_id ?? health?.dataset_run_id ?? "",
+          disclaimer: latest.disclaimer,
+          forecasts: latest.forecasts,
+        });
+        setSelectedLoggedRow(null);
+        if (latest.latest_forecasted_at_utc) {
+          setLastUpdated(latest.latest_forecasted_at_utc);
+        }
+      }
+    } catch {
+      // Keep current batch if restoring latest persisted forecast fails
+    }
+  }, [modelRole, health]);
 
   const triggerReconciliation = useCallback(async () => {
     setReconciling(true);
@@ -313,9 +378,10 @@ export function PetroTwinWorkspace() {
       (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
     const hydrateLatest = async () => {
+      if (isSimulatedResultRef.current) return;
       try {
         const latest = await petroTwinApi.getLatestForecasts(modelRole);
-        if (cancelled) return;
+        if (cancelled || isSimulatedResultRef.current) return;
         if (latest.available && latest.forecasts.length > 0) {
           autoForecastedRef.current = true;
           setForecastBatch({
@@ -538,7 +604,11 @@ export function PetroTwinWorkspace() {
                 label={<span className="sr-only">{t.selectModelAria}</span>}
                 value={modelRole}
                 onValueChange={(v) => {
-                  if (v === "primary" || v === "backup") setModelRole(v);
+                  if (v === "primary" || v === "backup") {
+                    isSimulatedResultRef.current = false;
+                    setIsSimulatedResult(false);
+                    setModelRole(v);
+                  }
                 }}
                 options={[
                   { value: "primary", label: t.modelPrimary },
@@ -761,6 +831,11 @@ export function PetroTwinWorkspace() {
                                 : "Tiêu điểm Dự báo"}
                             </span>
                           </h3>
+                          {(isSimulatedResult || parsedBrentOverride !== null || parsedFxOverride !== null) && (
+                            <span className="rounded-full border border-amber-400/50 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                              {locale === "en" ? "Simulated" : "Giả lập"}
+                            </span>
+                          )}
                         </div>
 
                         <dl className="mt-4 space-y-3 text-xs">
@@ -768,13 +843,16 @@ export function PetroTwinWorkspace() {
                             <dt className="text-slate-600 dark:text-slate-300">Brent Crude</dt>
                             <dd className="text-right">
                               <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
-                                {productsData?.latest_market.brent_usd_per_barrel !== null &&
-                                productsData?.latest_market.brent_usd_per_barrel !== undefined
-                                  ? `${productsData.latest_market.brent_usd_per_barrel} USD/bbl`
+                                {effectiveBrent !== null
+                                  ? `${effectiveBrent.toFixed(2)} USD/bbl`
                                   : t.noData}
                               </div>
                               <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                                {productsData?.latest_market.brent_observation_date ?? "—"}
+                                {parsedBrentOverride !== null && baseBrent !== null
+                                  ? locale === "en"
+                                    ? `Simulated (base ${baseBrent.toFixed(2)})`
+                                    : `Giả lập (gốc ${baseBrent.toFixed(2)})`
+                                  : (productsData?.latest_market.brent_observation_date ?? "—")}
                               </div>
                             </dd>
                           </div>
@@ -783,13 +861,16 @@ export function PetroTwinWorkspace() {
                             <dt className="text-slate-600 dark:text-slate-300">USD / VND</dt>
                             <dd className="text-right">
                               <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
-                                {productsData?.latest_market.usd_vnd_rate !== null &&
-                                productsData?.latest_market.usd_vnd_rate !== undefined
-                                  ? `${productsData.latest_market.usd_vnd_rate.toLocaleString(numberLocale)} VND`
+                                {effectiveFx !== null
+                                  ? `${Math.round(effectiveFx).toLocaleString(numberLocale)} VND`
                                   : t.noData}
                               </div>
                               <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                                {productsData?.latest_market.fx_observation_date ?? "—"}
+                                {parsedFxOverride !== null && baseFx !== null
+                                  ? locale === "en"
+                                    ? `Simulated (base ${Math.round(baseFx).toLocaleString(numberLocale)})`
+                                    : `Giả lập (gốc ${Math.round(baseFx).toLocaleString(numberLocale)})`
+                                  : (productsData?.latest_market.fx_observation_date ?? "—")}
                               </div>
                             </dd>
                           </div>
@@ -816,10 +897,8 @@ export function PetroTwinWorkspace() {
                             label={locale === "en" ? "Brent shock (USD/bbl)" : "Biến động Brent (USD/bbl)"}
                             value={brentShock}
                             onChange={(val) => {
-                              setBrentShock(val);
-                              const base = productsData?.latest_market.brent_usd_per_barrel;
-                              if (base !== null && base !== undefined) {
-                                setBrentOverride(val === 0 ? "" : (base + val).toFixed(2));
+                              if (baseBrent !== null) {
+                                setBrentOverride(val === 0 ? "" : (baseBrent + val).toFixed(2));
                               }
                             }}
                             min={-15}
@@ -827,16 +906,15 @@ export function PetroTwinWorkspace() {
                             step={1}
                             color="#0284c7"
                             size="sm"
+                            theme={theme}
                             showValue
                           />
                           <RangeSlider
                             label={locale === "en" ? "USD/VND shock (VND)" : "Biến động USD/VND"}
                             value={fxShock}
                             onChange={(val) => {
-                              setFxShock(val);
-                              const base = productsData?.latest_market.usd_vnd_rate;
-                              if (base !== null && base !== undefined) {
-                                setFxOverride(val === 0 ? "" : String(Math.round(base + val)));
+                              if (baseFx !== null) {
+                                setFxOverride(val === 0 ? "" : String(Math.round(baseFx + val)));
                               }
                             }}
                             min={-1000}
@@ -844,6 +922,7 @@ export function PetroTwinWorkspace() {
                             step={100}
                             color="#10b981"
                             size="sm"
+                            theme={theme}
                             showValue
                           />
 
@@ -853,12 +932,7 @@ export function PetroTwinWorkspace() {
                               size="sm"
                               icon={<RotateCcw className="size-3.5" />}
                               iconPosition="start"
-                              onClick={() => {
-                                setBrentShock(0);
-                                setFxShock(0);
-                                setBrentOverride("");
-                                setFxOverride("");
-                              }}
+                              onClick={() => void resetSimulation()}
                             >
                               {t.resetInputs}
                             </GlassButton>
@@ -1150,10 +1224,7 @@ export function PetroTwinWorkspace() {
                         <div className="flex items-end gap-2">
                           <button
                             type="button"
-                            onClick={() => {
-                              setBrentOverride("");
-                              setFxOverride("");
-                            }}
+                            onClick={() => void resetSimulation()}
                             className="rounded-full border border-slate-300/80 bg-white/60 px-3.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-white dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-300 dark:hover:bg-white/[0.1]"
                           >
                             {t.resetInputs}
@@ -1220,7 +1291,7 @@ export function PetroTwinWorkspace() {
                         >
                           {locale === "en"
                             ? "Brent Override (USD/bbl, optional)"
-                            : "Giá dầu Brent giả lập (USD/thùng)"}
+                            : "Giá dầu Brent giả lập (USD/bbl)"}
                         </label>
                         <GlassInput
                           id="brent-override"
@@ -1283,14 +1354,11 @@ export function PetroTwinWorkspace() {
                       </div>
 
                       <div className="flex items-center gap-2">
-                        {(brentOverride || fxOverride) && (
+                        {(brentOverride || fxOverride || isSimulatedResult) && (
                           <GlassButton
                             size="sm"
                             aria-label={t.resetInputs}
-                            onClick={() => {
-                              setBrentOverride("");
-                              setFxOverride("");
-                            }}
+                            onClick={() => void resetSimulation()}
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
                           </GlassButton>
