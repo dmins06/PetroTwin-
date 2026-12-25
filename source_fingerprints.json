@@ -1,0 +1,11 @@
+{
+  "last_published_at_utc": "2026-12-25T09:41:34.012942Z",
+  "last_published_bundle_id": "87cafc9b4b283da3764c0398ac367233df0ff69527629be940bc86a3e467407d",
+  "last_published_fingerprints": {
+    "brent": "7cb9aeadc40b034e6a2d20a50e7776b3f5ebe26d5144cc00efd4da476624d47e",
+    "domestic_fuel": "3ad6bbc71b5ec7b15bb22a6abc8abb4b0b6fff78bca6d186e986331e8d8539a8",
+    "fx": "7301552faff3a86c916a33939442d25fb43a13a9b50c9ede5f57338dfda2cfe0"
+  },
+  "pending_dispatch": null,
+  "schema_version": "petrotwin-detector-state-v1"
+}
